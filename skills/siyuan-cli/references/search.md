@@ -37,6 +37,19 @@ Do not use raw `/api/search/*` HTTP or official SiYuan MCP for these. Use `sy se
 - `counts`: `{merged, both, semanticOnly, keywordOnly}`.
 - `results[]`: `id, box, rootID, hPath, type, content (with <mark>), updated, source` where `source` is `both` / `semantic` / `keyword`, ordered both → semantic → keyword.
 
+## Signals and recovery
+
+Every `workflow search` response carries the signals needed to decide the next step without guessing:
+
+| Signal | Meaning | Next move |
+|---|---|---|
+| `engines.semantic.error.code = SEMANTIC_ENGINE_TIMEOUT` | embedding/rerank server slower than the budget | Proceed with the returned keyword results, or retry once with a higher `--semantic-timeout`; diagnose with `sy embedding test --json` |
+| `engines.semantic.ok = false` (API error) | embedding unconfigured, dead, or unauthorized | Use the keyword results; confirm with `sy embedding get --json` / `sy embedding test --json` |
+| `confidence.indexComplete = false` | semantic index still building or has failed blocks | Weight keyword hits higher; `sy embedding stat --json` shows pending/failed counts; `embedding reindex`/`retry` need explicit user authorization |
+| `keywordOnly = 0` and `semanticOnly > 0` | the literal term does not appear verbatim; only the concept matched | Trust the semantic hits; narrow with `--notebook`/`--types` if too broad |
+| both engines return 0 | nothing matched either way | In order: drop `--types`/`--notebook` filters → widen with `--method query` OR terms → `search block --method regex` on a looser pattern → `sql query` LIKE over name/alias/content → after recent writes, `sql flush` first |
+| CLI exits 1 with `VALIDATION_INVALID_OPTION` | the CLI rejected the input before the kernel | The message names the offending flag; fix it, do not retry unchanged |
+
 ## search block (escape hatch)
 ### Command
 

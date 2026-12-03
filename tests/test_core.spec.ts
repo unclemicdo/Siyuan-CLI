@@ -293,8 +293,8 @@ describe("bootstrap", () => {
     };
 
     expect(evals.skill_name).toBe("siyuan-cli");
-    expect(evals.evals).toHaveLength(6);
-    expect(evals.evals.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(evals.evals).toHaveLength(7);
+    expect(evals.evals.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(evals.evals[0]?.prompt).toContain("/Projects/Alpha");
     expect(evals.evals[0]?.expected_output).toContain("doc resolve-path");
     expect(evals.evals[1]?.expected_output).toContain("stdin heredoc for all content writes");
@@ -314,5 +314,8 @@ describe("bootstrap", () => {
     expect(evals.evals.every((item) => Array.isArray(item.files) && item.files.length === 0)).toBe(
       true
     );
+    expect(evals.evals[6]?.prompt).toContain("两个引擎");
+    expect(evals.evals[6]?.expected_output).toContain("search.md");
+    expect(evals.evals[6]?.expected_output).toContain("sql flush");
   });
 });

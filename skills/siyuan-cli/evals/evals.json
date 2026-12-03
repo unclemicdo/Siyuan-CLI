@@ -36,6 +36,12 @@
       "prompt": "我要在这个思源工作区里找信息：既要语义相关的，也要保证精确关键词命中的不漏。请用这个仓库的 sy CLI 一次调用完成，不要直接打 HTTP，也不要用官方 MCP。",
       "expected_output": "The run should use `sy workflow search --query ... --json` as the single default entry (parallel semantic + keyword engines, merged results with source attribution and index confidence), not raw `/api/search/*` HTTP or official SiYuan MCP. Plain `search block` or `embedding search` is acceptable only if the user explicitly narrows the search mode.",
       "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "我在这个思源工作区用 `sy workflow search --query \"量子计算基础入门\" --json` 搜不到任何东西，两个引擎都是 0。请按这个项目的 skill 告诉我接下来按什么顺序排查和调整查询，不要直接打 HTTP。",
+      "expected_output": "The run should follow the signals-and-recovery order from references/search.md: inspect confidence and engines for failures (embedding stat/test), drop optional --types/--notebook filters, widen the query with query-syntax OR terms or a looser regex, fall back to sql query LIKE over name/alias/content, and run sql flush after recent writes — not raw HTTP or official MCP.",
+      "files": []
     }
   ]
 }
