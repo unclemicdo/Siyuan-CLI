@@ -22,6 +22,13 @@ const sampleConf = {
         dimensions: 0,
         concurrency: 1,
         batchSize: 10
+      },
+      rerank: {
+        enabled: true,
+        apiKey: "rerank-secret",
+        candidateCount: 15,
+        endpoint: "http://127.0.0.1:8220/v1/rerank",
+        name: "qwen3-reranker-0.6b-q8_0"
       }
     }
   }
@@ -121,6 +128,13 @@ describe("embedding commands", () => {
         dimensions: 0,
         concurrency: 1,
         batchSize: 10
+      },
+      rerank: {
+        enabled: true,
+        apiKey: "rerank-secret",
+        candidateCount: 15,
+        endpoint: "http://127.0.0.1:8220/v1/rerank",
+        name: "qwen3-reranker-0.6b-q8_0"
       }
     });
 
@@ -128,6 +142,48 @@ describe("embedding commands", () => {
     expect(payload.data.apiKeySet).toBe(true);
     expect(payload.data).not.toHaveProperty("apiKey");
     expect(JSON.stringify(payload)).not.toContain("embed-secret");
+  });
+
+  it("patches rerank candidate count without touching embedding fields", async () => {
+    const write = vi.fn(() => true);
+    const api = stubEmbeddingApi();
+    const cli = createCli({ embeddingApi: api, write });
+    cli.exitOverride();
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "embedding",
+      "set",
+      "--rerank-candidate-count",
+      "8",
+      "--json"
+    ]);
+
+    expect(api.setAI).toHaveBeenCalledWith({
+      openAI: { apiKey: "openai-secret", apiBaseURL: "https://api.openai.com/v1" },
+      embedding: {
+        enabled: true,
+        apiKey: "embed-secret",
+        baseURL: "http://127.0.0.1:8230/v1",
+        name: "granite-embedding-97M-multilingual-r2-Q8_0.gguf",
+        timeout: 30,
+        dimensions: 0,
+        concurrency: 1,
+        batchSize: 10
+      },
+      rerank: {
+        enabled: true,
+        apiKey: "rerank-secret",
+        candidateCount: 8,
+        endpoint: "http://127.0.0.1:8220/v1/rerank",
+        name: "qwen3-reranker-0.6b-q8_0"
+      }
+    });
+
+    const payload = parseWritten(write) as { data: { rerank: { candidateCount: number } } };
+    expect(payload.data.rerank.candidateCount).toBe(8);
+    expect(JSON.stringify(payload)).not.toContain("rerank-secret");
   });
 
   it("keeps root-level connection flags out of the embedding provider config", async () => {
