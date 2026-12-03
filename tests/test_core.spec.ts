@@ -176,6 +176,10 @@ describe("bootstrap", () => {
       process.cwd(),
       "skills/siyuan-cli/references/error-handling.md"
     );
+    const embedding = resolve(
+      process.cwd(),
+      "skills/siyuan-cli/references/embedding.md"
+    );
     const openaiYaml = resolve(
       process.cwd(),
       "skills/siyuan-cli/agents/openai.yaml"
@@ -186,6 +190,7 @@ describe("bootstrap", () => {
     expect(() => readFileSync(commandSelection, "utf8")).not.toThrow();
     expect(() => readFileSync(recipes, "utf8")).not.toThrow();
     expect(() => readFileSync(errorHandling, "utf8")).not.toThrow();
+    expect(() => readFileSync(embedding, "utf8")).not.toThrow();
     expect(() => readFileSync(openaiYaml, "utf8")).not.toThrow();
   });
 
@@ -204,6 +209,7 @@ describe("bootstrap", () => {
     expect(sharedSkill).toContain("references/command-selection.md");
     expect(sharedSkill).toContain("references/recipes.md");
     expect(sharedSkill).toContain("references/error-handling.md");
+    expect(sharedSkill).toContain("references/embedding.md");
   });
 
   it("documents simplified siyuan-cli execution defaults and tag routing clearly", () => {
@@ -261,6 +267,7 @@ describe("bootstrap", () => {
     expect(errorHandling).toContain("Stop retrying `/tmp` or `$TMPDIR` variants");
     expect(openaiYaml).toContain("run `system version --json` as preflight");
     expect(openaiYaml).toContain("knowledge-management.md");
+    expect(openaiYaml).toContain("embedding.md");
     expect(openaiYaml).toContain("repository-root fallback");
     expect(openaiYaml).toContain("avoid `/tmp` or `$TMPDIR`");
     expect(packageJson).toContain("\"skill:install\"");
@@ -278,8 +285,8 @@ describe("bootstrap", () => {
     };
 
     expect(evals.skill_name).toBe("siyuan-cli");
-    expect(evals.evals).toHaveLength(4);
-    expect(evals.evals.map((item) => item.id)).toEqual([1, 2, 3, 4]);
+    expect(evals.evals).toHaveLength(5);
+    expect(evals.evals.map((item) => item.id)).toEqual([1, 2, 3, 4, 5]);
     expect(evals.evals[0]?.prompt).toContain("/Projects/Alpha");
     expect(evals.evals[0]?.expected_output).toContain("doc resolve-path");
     expect(evals.evals[1]?.expected_output).toContain("stdin heredoc for all content writes");
@@ -290,6 +297,9 @@ describe("bootstrap", () => {
     expect(evals.evals[2]?.expected_output).toContain("current working directory");
     expect(evals.evals[3]?.prompt).toContain("template render-sprig");
     expect(evals.evals[3]?.expected_output).toContain("rejects `--var` and `--vars`");
+    expect(evals.evals[4]?.prompt).toContain("嵌入模型");
+    expect(evals.evals[4]?.expected_output).toContain("sy embedding");
+    expect(evals.evals[4]?.expected_output).toContain("official SiYuan MCP");
     expect(evals.evals.every((item) => Array.isArray(item.files) && item.files.length === 0)).toBe(
       true
     );

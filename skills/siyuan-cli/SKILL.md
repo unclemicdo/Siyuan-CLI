@@ -1,6 +1,6 @@
 ---
 name: siyuan-cli
-description: Use when an agent needs to operate SiYuan through this repository's `sy` CLI instead of direct HTTP or MCP note writes, or when the user mentions Siyuan CLI, `sy` commands, command selection, `--json`, path/id resolution, AV work, template rendering, managed file staging, resource export, or recovering from `CONFIG_*`, `API_*`, `SQL_*`, or other structured CLI failures.
+description: Use when an agent needs to operate SiYuan through this repository's `sy` CLI instead of direct HTTP or MCP note writes, or when the user mentions Siyuan CLI, `sy` commands, command selection, `--json`, path/id resolution, AV work, template rendering, managed file staging, resource export, embedding / semantic search, or recovering from `CONFIG_*`, `API_*`, `SQL_*`, `EMBEDDING_*`, or other structured CLI failures.
 ---
 
 # Siyuan CLI
@@ -20,11 +20,12 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - Fall back to `--markdown-file` / `--data-file` / `--content-file` / `--append-file` / `--template-file` when the content exceeds ~256KB or is already stored in a file. Always pair with `--cleanup-input-file` when the input file is temporary.
 - If the file was generated just for this run, write it under the current working directory, pass the absolute path to the CLI, and add `--cleanup-input-file` so successful writes remove the temporary file.
 - If a mutation target is given as a readable path rather than an id, prefer `doc resolve-path` or `path doc-id` before block-level writes.
-- Treat destructive mutations such as `doc remove`, `block remove`, `tag remove`, and broad tag renames as confirmation-worthy unless the user intent is already explicit.
+- Treat destructive mutations such as `doc remove`, `block remove`, `tag remove`, broad tag renames, and `embedding set` / `embedding reindex` / `embedding retry` as confirmation-worthy unless the user intent is already explicit.
 
 ## Boundaries
 
 - Do not use this skill when the user explicitly wants direct SiYuan HTTP requests or MCP note tools.
+- For embedding config, indexer status, and semantic search, use `sy embedding ...`. Do not use official SiYuan MCP.
 - Do not assume `npm run dev -- ...` is available from arbitrary directories; it is a repository-root fallback, not a global command.
 
 ## Fast Routing
@@ -46,6 +47,7 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - Use `av search --keyword` to discover databases globally. Use `av render --query` to filter rows inside one database by primary-key text.
 - Use `av filter-sort --id <av-id> --block-id <block-id>` for saved filter/sort rules; `--block-id` is required by the official API.
 - Use `ref backlinks` against `/api/ref/getBacklink2` (the legacy `/api/ref/getBacklink` route is gone). Prefer `--sort` / `--mention-sort` over the removed `--before-len`.
+- Use `embedding test`, `embedding stat`, and `embedding search --query` for the workspace embedding model. Use `embedding get` to inspect config; it redacts `apiKey`.
 
 ## High-Risk Gotchas
 
@@ -66,6 +68,8 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - `ref refresh` requires an admin token on SiYuan >= 3.8.1 (non-admin and read-only tokens are rejected); the CLI's normal admin configuration is unaffected.
 - `graph global` / `graph local` only persist their `--conf` when the token is admin and not read-only on SiYuan >= 3.8.1; non-admin runs still return the graph but the configuration is not saved.
 - `doc resolve-path` and `path doc-id` work with SiYuan document paths, not workspace filesystem `.sy` file paths.
+- `embedding set` loads `getConf`, merges `ai.embedding`, and posts the full `ai` object. Do not invent a partial-update path. Empty embedding `apiKey` is treated as unconfigured even for local llama-server; use a dummy key such as `local`.
+- `embedding test` maps kernel `matched:false` (still `code=0`) to `EMBEDDING_TEST_FAILED` and exit 1.
 
 ## AV (Attribute View) rendering
 
@@ -76,5 +80,6 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - Read `references/av-rendering.md` when the task involves AV creation, rendering, AV row/column mutations, or the principles of `data-av-id` vs `custom-sy-av-view`.
 - Read `references/command-selection.md` when choosing commands.
 - Read `references/knowledge-management.md` when the task is about tags, backlinks, backmentions, graph queries, or block-ref migration.
+- Read `references/embedding.md` when the task is about embedding config, indexer status, or semantic search.
 - Read `references/recipes.md` when the task spans multiple CLI steps.
 - Read `references/error-handling.md` when setup is uncertain or a command fails.

@@ -41,6 +41,17 @@ Action:
 - narrow the query to `SELECT`-only
 - do not retry mutation SQL through `sql query`
 
+## `EMBEDDING_*`
+
+- `EMBEDDING_TEST_FAILED`: `embedding test` reached the kernel, but `matched` was not true (empty key, unreachable provider, dimension mismatch, and similar). Kernel `code` may still be 0.
+- `EMBEDDING_CONFIG_INVALID`: `embedding set --enable` would leave `apiKey` empty. SiYuan treats that as unconfigured.
+
+Action:
+
+- inspect with `sy embedding get --json` (apiKey is redacted)
+- confirm the local embeddings server is up
+- pass `--api-key` when enabling, even for llama-server (dummy `local` is enough)
+
 ## `VALIDATION_*`
 
 - `unknown option`: command spelling or flags do not match the current CLI

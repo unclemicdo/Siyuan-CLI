@@ -451,6 +451,49 @@ export class SiyuanClient {
     return this.post("/api/graph/resetLocalGraph", {});
   }
 
+  async getConf(): Promise<unknown> {
+    return this.post("/api/system/getConf", {});
+  }
+
+  async setAI(ai: Record<string, unknown>): Promise<unknown> {
+    return this.post("/api/setting/setAI", ai);
+  }
+
+  async testEmbeddingModel(): Promise<unknown> {
+    return this.post("/api/ai/testEmbeddingModel", {});
+  }
+
+  async getEmbeddingStat(): Promise<unknown> {
+    return this.post("/api/ai/embeddingStat", {});
+  }
+
+  async reindexEmbedding(): Promise<unknown> {
+    return this.post("/api/ai/reindexEmbedding", {});
+  }
+
+  async retryFailedEmbedding(): Promise<unknown> {
+    return this.post("/api/ai/retryFailedEmbedding", {});
+  }
+
+  async semanticSearchBlock(payload: {
+    query: string;
+    notebook?: string;
+    page: number;
+    pageSize: number;
+  }): Promise<unknown> {
+    // SearchBlockRequest has no `notebook` field; the kernel derives its box
+    // filter from the first segment of each `paths` entry.
+    const body: Record<string, unknown> = {
+      query: payload.query,
+      page: payload.page,
+      pageSize: payload.pageSize
+    };
+    if (payload.notebook !== undefined) {
+      body.paths = [payload.notebook];
+    }
+    return this.post("/api/search/semanticSearchBlock", body);
+  }
+
   async querySql(stmt: string): Promise<unknown> {
     return this.post("/api/query/sql", { stmt });
   }

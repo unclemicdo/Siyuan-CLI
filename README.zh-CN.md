@@ -296,6 +296,13 @@ token 解析优先级：
 - `graph global`
 - `graph local`
 - `graph reset`
+- `embedding get`
+- `embedding set`
+- `embedding test`
+- `embedding stat`
+- `embedding search`
+- `embedding reindex`
+- `embedding retry`
 - `sql query`
 - `sql explain-safety`
 - `workflow doc-upsert`

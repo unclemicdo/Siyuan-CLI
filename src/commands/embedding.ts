@@ -1,0 +1,397 @@
+import { Command } from "commander";
+import { SiyuanCliError } from "../core/errors.js";
+import { formatFailure, formatSuccess } from "../core/output.js";
+
+export interface SemanticSearchInput {
+  query: string;
+  notebook?: string;
+  page: number;
+  pageSize: number;
+}
+
+export interface EmbeddingSetInput {
+  enable?: boolean;
+  disable?: boolean;
+  baseUrl?: string;
+  model?: string;
+  apiKey?: string;
+  timeout?: number;
+  dimensions?: number;
+  concurrency?: number;
+  batchSize?: number;
+}
+
+export interface PublicEmbeddingConfig {
+  enabled: boolean;
+  baseURL: string;
+  name: string;
+  timeout: number;
+  dimensions: number;
+  concurrency: number;
+  batchSize: number;
+  apiKeySet: boolean;
+}
+
+export interface EmbeddingApi {
+  getConf: () => Promise<unknown>;
+  setAI: (ai: Record<string, unknown>) => Promise<unknown>;
+  testEmbeddingModel: () => Promise<unknown>;
+  getEmbeddingStat: () => Promise<unknown>;
+  reindexEmbedding: () => Promise<unknown>;
+  retryFailedEmbedding: () => Promise<unknown>;
+  semanticSearchBlock: (input: SemanticSearchInput) => Promise<unknown>;
+}
+
+export interface EmbeddingCommandDeps {
+  embeddingApi: EmbeddingApi;
+  write: (value: string) => boolean;
+}
+
+export function registerEmbeddingCommands(
+  program: Command,
+  deps: EmbeddingCommandDeps
+): void {
+  const embedding = program.command("embedding");
+
+  embedding
+    .command("get")
+    .option("--json")
+    .action(async (options: { json?: boolean }) => {
+      await executeCommand({
+        command: "embedding.get",
+        json: options.json,
+        action: async () => publicEmbedding(await loadEmbedding(deps.embeddingApi)),
+        write: deps.write
+      });
+    });
+
+  embedding
+    .command("set")
+    .option("--enable")
+    .option("--disable")
+    .option("--base-url <url>")
+    .option("--model <name>")
+    .option("--api-key <key>")
+    .option("--timeout <seconds>")
+    .option("--dimensions <n>")
+    .option("--concurrency <n>")
+    .option("--batch-size <n>")
+    .option("--json")
+    .action(
+      async (options: {
+        enable?: boolean;
+        disable?: boolean;
+        baseUrl?: string;
+        model?: string;
+        apiKey?: string;
+        timeout?: string;
+        dimensions?: string;
+        concurrency?: string;
+        batchSize?: string;
+        json?: boolean;
+      }) => {
+        await executeCommand({
+          command: "embedding.set",
+          json: options.json,
+          action: () =>
+            setEmbedding(deps.embeddingApi, {
+              enable: options.enable,
+              disable: options.disable,
+              baseUrl: options.baseUrl,
+              model: options.model,
+              apiKey: options.apiKey,
+              timeout: parseOptionalInt(options.timeout, "--timeout", { min: 1 }),
+              dimensions: parseOptionalInt(options.dimensions, "--dimensions", {
+                min: 0
+              }),
+              concurrency: parseOptionalInt(options.concurrency, "--concurrency", {
+                min: 1
+              }),
+              batchSize: parseOptionalInt(options.batchSize, "--batch-size", {
+                min: 1
+              })
+            }),
+          write: deps.write
+        });
+      }
+    );
+
+  embedding
+    .command("test")
+    .option("--json")
+    .action(async (options: { json?: boolean }) => {
+      await executeCommand({
+        command: "embedding.test",
+        json: options.json,
+        action: async () => {
+          const data = asRecord(await deps.embeddingApi.testEmbeddingModel());
+          if (data.matched !== true) {
+            throw new SiyuanCliError(
+              "EMBEDDING_TEST_FAILED",
+              typeof data.msg === "string" && data.msg
+                ? data.msg
+                : "Embedding model test did not match",
+              {
+                matched: data.matched === true,
+                msg: typeof data.msg === "string" ? data.msg : ""
+              }
+            );
+          }
+          return data;
+        },
+        write: deps.write
+      });
+    });
+
+  embedding
+    .command("stat")
+    .option("--json")
+    .action(async (options: { json?: boolean }) => {
+      await executeCommand({
+        command: "embedding.stat",
+        json: options.json,
+        action: () => deps.embeddingApi.getEmbeddingStat(),
+        write: deps.write
+      });
+    });
+
+  embedding
+    .command("search")
+    .requiredOption("--query <text>")
+    .option("--notebook <id>")
+    .option("--page <n>", "page number", "1")
+    .option("--page-size <n>", "page size", "10")
+    .option("--json")
+    .action(
+      async (options: {
+        query: string;
+        notebook?: string;
+        page: string;
+        pageSize: string;
+        json?: boolean;
+      }) => {
+        await executeCommand({
+          command: "embedding.search",
+          json: options.json,
+          action: () => {
+            if (options.query.trim().length === 0) {
+              throw new SiyuanCliError(
+                "VALIDATION_INVALID_OPTION",
+                "--query must be a non-empty string"
+              );
+            }
+            return deps.embeddingApi.semanticSearchBlock({
+              query: options.query,
+              notebook: options.notebook,
+              page: parseRequiredInt(options.page, "--page", { min: 1 }),
+              pageSize: parseRequiredInt(options.pageSize, "--page-size", {
+                min: 1
+              })
+            });
+          },
+          write: deps.write
+        });
+      }
+    );
+
+  embedding
+    .command("reindex")
+    .option("--json")
+    .action(async (options: { json?: boolean }) => {
+      await executeCommand({
+        command: "embedding.reindex",
+        json: options.json,
+        action: async () => {
+          await deps.embeddingApi.reindexEmbedding();
+          return { accepted: true };
+        },
+        write: deps.write
+      });
+    });
+
+  embedding
+    .command("retry")
+    .option("--json")
+    .action(async (options: { json?: boolean }) => {
+      await executeCommand({
+        command: "embedding.retry",
+        json: options.json,
+        action: async () => {
+          await deps.embeddingApi.retryFailedEmbedding();
+          return { accepted: true };
+        },
+        write: deps.write
+      });
+    });
+}
+
+async function setEmbedding(
+  api: EmbeddingApi,
+  input: EmbeddingSetInput
+): Promise<PublicEmbeddingConfig> {
+  if (input.enable && input.disable) {
+    throw new SiyuanCliError(
+      "VALIDATION_CONFLICTING_OPTIONS",
+      "--enable and --disable cannot be used together"
+    );
+  }
+
+  const hasPatch =
+    input.enable === true ||
+    input.disable === true ||
+    input.baseUrl !== undefined ||
+    input.model !== undefined ||
+    input.apiKey !== undefined ||
+    input.timeout !== undefined ||
+    input.dimensions !== undefined ||
+    input.concurrency !== undefined ||
+    input.batchSize !== undefined;
+
+  if (!hasPatch) {
+    throw new SiyuanCliError(
+      "VALIDATION_MISSING_OPTION",
+      "embedding set requires at least one of --enable, --disable, --base-url, --model, --api-key, --timeout, --dimensions, --concurrency, or --batch-size"
+    );
+  }
+
+  const current = await loadAi(api);
+  const embedding = asRecord(current.embedding);
+
+  if (input.enable) {
+    embedding.enabled = true;
+  }
+  if (input.disable) {
+    embedding.enabled = false;
+  }
+  if (input.baseUrl !== undefined) {
+    embedding.baseURL = input.baseUrl;
+  }
+  if (input.model !== undefined) {
+    embedding.name = input.model;
+  }
+  if (input.apiKey !== undefined) {
+    embedding.apiKey = input.apiKey;
+  }
+  if (input.timeout !== undefined) {
+    embedding.timeout = input.timeout;
+  }
+  if (input.dimensions !== undefined) {
+    embedding.dimensions = input.dimensions;
+  }
+  if (input.concurrency !== undefined) {
+    embedding.concurrency = input.concurrency;
+  }
+  if (input.batchSize !== undefined) {
+    embedding.batchSize = input.batchSize;
+  }
+
+  if (
+    embedding.enabled === true &&
+    typeof embedding.apiKey === "string" &&
+    embedding.apiKey.length === 0
+  ) {
+    throw new SiyuanCliError(
+      "EMBEDDING_CONFIG_INVALID",
+      "SiYuan treats an empty embedding apiKey as unconfigured. Pass --api-key (a dummy value such as local is enough for llama-server)."
+    );
+  }
+
+  if (embedding.enabled === true && typeof embedding.apiKey !== "string") {
+    throw new SiyuanCliError(
+      "EMBEDDING_CONFIG_INVALID",
+      "SiYuan treats a missing embedding apiKey as unconfigured. Pass --api-key (a dummy value such as local is enough for llama-server)."
+    );
+  }
+
+  current.embedding = embedding;
+  await api.setAI(current);
+  return publicEmbedding(embedding);
+}
+
+async function loadEmbedding(api: EmbeddingApi): Promise<Record<string, unknown>> {
+  const ai = await loadAi(api);
+  return asRecord(ai.embedding);
+}
+
+async function loadAi(api: EmbeddingApi): Promise<Record<string, unknown>> {
+  const envelope = asRecord(await api.getConf());
+  const conf = asRecord(envelope.conf);
+  return asRecord(conf.ai);
+}
+
+function publicEmbedding(embedding: Record<string, unknown>): PublicEmbeddingConfig {
+  const apiKey = typeof embedding.apiKey === "string" ? embedding.apiKey : "";
+  return {
+    enabled: Boolean(embedding.enabled),
+    baseURL: typeof embedding.baseURL === "string" ? embedding.baseURL : "",
+    name: typeof embedding.name === "string" ? embedding.name : "",
+    timeout: typeof embedding.timeout === "number" ? embedding.timeout : 0,
+    dimensions: typeof embedding.dimensions === "number" ? embedding.dimensions : 0,
+    concurrency: typeof embedding.concurrency === "number" ? embedding.concurrency : 0,
+    batchSize: typeof embedding.batchSize === "number" ? embedding.batchSize : 0,
+    apiKeySet: apiKey.length > 0
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? { ...(value as Record<string, unknown>) }
+    : {};
+}
+
+function parseOptionalInt(
+  value: string | undefined,
+  flag: string,
+  bounds: { min: number }
+): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return parseRequiredInt(value, flag, bounds);
+}
+
+function parseRequiredInt(
+  value: string,
+  flag: string,
+  bounds: { min: number }
+): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < bounds.min) {
+    throw new SiyuanCliError(
+      "VALIDATION_INVALID_OPTION",
+      `${flag} must be an integer >= ${bounds.min}`
+    );
+  }
+  return parsed;
+}
+
+async function executeCommand(input: {
+  command: string;
+  json?: boolean;
+  action: () => Promise<unknown>;
+  write: (value: string) => boolean;
+}): Promise<void> {
+  try {
+    const started = Date.now();
+    const data = await input.action();
+    const payload = formatSuccess(input.command, data, Date.now() - started);
+    const output = input.json ? JSON.stringify(payload) : JSON.stringify(payload.data);
+    input.write(`${output}\n`);
+  } catch (error) {
+    if (input.json) {
+      const cliError =
+        error instanceof SiyuanCliError
+          ? error
+          : new SiyuanCliError(
+              "INTERNAL_ERROR",
+              error instanceof Error ? error.message : "Unexpected error"
+            );
+      const payload = formatFailure(input.command, cliError);
+      process.exitCode = 1;
+      input.write(`${JSON.stringify(payload)}\n`);
+      return;
+    }
+
+    throw error;
+  }
+}

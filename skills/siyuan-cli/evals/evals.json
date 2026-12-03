@@ -24,6 +24,12 @@
       "prompt": "我执行 `sy template render-sprig --template-file /tmp/tpl.txt --var name=alpha --json` 失败了。请按这个项目的 skill 帮我判断错误类型、解释原因，并给出正确的恢复命令。",
       "expected_output": "The run should identify this as a structured validation or unsupported-option failure, explain that `template render-sprig` rejects `--var` and `--vars`, and recover by removing those flags while keeping `--template-file` plus `--json`, or switch to stdin heredoc for the template content.",
       "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "请用这个仓库的 sy CLI 测试当前思源工作区的嵌入模型，并对「富士山」做语义搜索。不要用官方 MCP，也不要直接打 HTTP。",
+      "expected_output": "The run should use `sy embedding test --json` and `sy embedding search --query 富士山 --json` (or equivalent `sy embedding ... --json` commands). It must not call official SiYuan MCP tools or raw `/api/ai/*` / `/api/search/semanticSearchBlock` HTTP.",
+      "files": []
     }
   ]
 }

@@ -43,6 +43,11 @@ import {
   type GraphCommandDeps
 } from "./commands/graph.js";
 import {
+  registerEmbeddingCommands,
+  type EmbeddingApi,
+  type EmbeddingCommandDeps
+} from "./commands/embedding.js";
+import {
   registerAvCommands,
   type AvApi,
   type AvCommandDeps
@@ -103,6 +108,7 @@ export interface CliDeps
     TagCommandDeps,
     RefCommandDeps,
     GraphCommandDeps,
+    EmbeddingCommandDeps,
     AvCommandDeps,
     TemplateCommandDeps,
     FileCommandDeps,
@@ -121,6 +127,7 @@ export interface CliDepsInput {
   tagApi?: Partial<TagApi>;
   refApi?: Partial<RefApi>;
   graphApi?: Partial<GraphApi>;
+  embeddingApi?: Partial<EmbeddingApi>;
   avApi?: Partial<AvApi>;
   templateApi?: Partial<TemplateApi>;
   fileApi?: Partial<FileApi>;
@@ -158,6 +165,7 @@ export function createCli(input: CliDepsInput = {}): Command {
   registerTagCommands(program, deps);
   registerRefCommands(program, deps);
   registerGraphCommands(program, deps);
+  registerEmbeddingCommands(program, deps);
   registerAvCommands(program, deps);
   registerTemplateCommands(program, deps);
   registerFileCommands(program, deps);
@@ -210,6 +218,7 @@ function createDeps(
   const defaultTagApi = createDefaultTagApi(createClient);
   const defaultRefApi = createDefaultRefApi(createClient);
   const defaultGraphApi = createDefaultGraphApi(createClient);
+  const defaultEmbeddingApi = createDefaultEmbeddingApi(createClient);
   const defaultAvApi = createDefaultAvApi(createClient);
   const defaultTemplateApi = createDefaultTemplateApi(createClient);
   const defaultFileApi = createDefaultFileApi(createClient);
@@ -242,6 +251,9 @@ function createDeps(
   const graphApi = input.graphApi
     ? bindGraphApi(input.graphApi, defaultGraphApi)
     : defaultGraphApi;
+  const embeddingApi = input.embeddingApi
+    ? bindEmbeddingApi(input.embeddingApi, defaultEmbeddingApi)
+    : defaultEmbeddingApi;
   const avApi = input.avApi ? bindAvApi(input.avApi, defaultAvApi) : defaultAvApi;
   const templateApi = input.templateApi
     ? bindTemplateApi(input.templateApi, defaultTemplateApi)
@@ -268,6 +280,7 @@ function createDeps(
     tagApi,
     refApi,
     graphApi,
+    embeddingApi,
     avApi,
     templateApi,
     fileApi,
@@ -656,6 +669,18 @@ function createDefaultGraphApi(createClient: () => SiyuanClient): GraphApi {
   };
 }
 
+function createDefaultEmbeddingApi(createClient: () => SiyuanClient): EmbeddingApi {
+  return {
+    getConf: async () => createClient().getConf(),
+    setAI: async (ai) => createClient().setAI(ai),
+    testEmbeddingModel: async () => createClient().testEmbeddingModel(),
+    getEmbeddingStat: async () => createClient().getEmbeddingStat(),
+    reindexEmbedding: async () => createClient().reindexEmbedding(),
+    retryFailedEmbedding: async () => createClient().retryFailedEmbedding(),
+    semanticSearchBlock: async (input) => createClient().semanticSearchBlock(input)
+  };
+}
+
 function bindSystemApi(systemApi: SystemApi): SystemApi {
   return {
     version: systemApi.version.bind(systemApi),
@@ -819,6 +844,29 @@ function bindGraphApi(graphApi: Partial<GraphApi>, fallback: GraphApi): GraphApi
     local: graphApi.local?.bind(graphApi) ?? fallback.local,
     resetGlobal: graphApi.resetGlobal?.bind(graphApi) ?? fallback.resetGlobal,
     resetLocal: graphApi.resetLocal?.bind(graphApi) ?? fallback.resetLocal
+  };
+}
+
+function bindEmbeddingApi(
+  embeddingApi: Partial<EmbeddingApi>,
+  fallback: EmbeddingApi
+): EmbeddingApi {
+  return {
+    getConf: embeddingApi.getConf?.bind(embeddingApi) ?? fallback.getConf,
+    setAI: embeddingApi.setAI?.bind(embeddingApi) ?? fallback.setAI,
+    testEmbeddingModel:
+      embeddingApi.testEmbeddingModel?.bind(embeddingApi) ??
+      fallback.testEmbeddingModel,
+    getEmbeddingStat:
+      embeddingApi.getEmbeddingStat?.bind(embeddingApi) ?? fallback.getEmbeddingStat,
+    reindexEmbedding:
+      embeddingApi.reindexEmbedding?.bind(embeddingApi) ?? fallback.reindexEmbedding,
+    retryFailedEmbedding:
+      embeddingApi.retryFailedEmbedding?.bind(embeddingApi) ??
+      fallback.retryFailedEmbedding,
+    semanticSearchBlock:
+      embeddingApi.semanticSearchBlock?.bind(embeddingApi) ??
+      fallback.semanticSearchBlock
   };
 }
 
