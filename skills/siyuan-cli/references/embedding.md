@@ -53,21 +53,21 @@ sy embedding search --query "富士山" --json
 
 ### Command
 
-`sy embedding set --enable --base-url <url> --model <name> --api-key <key> --json`
+`sy embedding set --enable --api-base-url <url> --model <name> --api-key <key> --json`
 
 ### Key parameters
 
 - `--enable` / `--disable`
-- `--base-url <url>`: OpenAI-compatible embeddings endpoint, for example `http://127.0.0.1:8230/v1`
+- `--api-base-url <url>`: OpenAI-compatible embeddings endpoint, for example `http://[REDACTED_IP]:8230/v1`. Not `--base-url`: that root-level flag (passed before the subcommand) points the CLI at the SiYuan kernel.
 - `--model <name>`: model name the provider expects
 - `--api-key <key>`: required when enabling; dummy `local` is enough for llama-server
 - `--dimensions <n>`: `0` means provider default
-- `--timeout <seconds>`
+- `--api-timeout <seconds>`
 - `--concurrency <n>`
 - `--batch-size <n>`
 
 ### Example
 
 ```bash
-sy embedding set --enable --base-url http://127.0.0.1:8230/v1 --model granite-embedding-97M-multilingual-r2-Q8_0.gguf --api-key local --dimensions 0 --json
+sy embedding set --enable --api-base-url http://[REDACTED_IP]:8230/v1 --model granite-embedding-97M-multilingual-r2-Q8_0.gguf --api-key local --dimensions 0 --json
 ```

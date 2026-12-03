@@ -93,7 +93,7 @@ describe("embedding commands", () => {
       "embedding",
       "set",
       "--enable",
-      "--base-url",
+      "--api-base-url",
       "http://127.0.0.1:8230/v1",
       "--model",
       "local-97m",
@@ -122,6 +122,34 @@ describe("embedding commands", () => {
     expect(payload.data.apiKeySet).toBe(true);
     expect(payload.data).not.toHaveProperty("apiKey");
     expect(JSON.stringify(payload)).not.toContain("embed-secret");
+  });
+
+  it("keeps root-level connection flags out of the embedding provider config", async () => {
+    const write = vi.fn(() => true);
+    const api = stubEmbeddingApi();
+    const cli = createCli({ embeddingApi: api, write });
+    cli.exitOverride();
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "--base-url",
+      "http://127.0.0.1:6806",
+      "embedding",
+      "set",
+      "--enable",
+      "--api-key",
+      "local",
+      "--json"
+    ]);
+
+    expect(api.setAI).toHaveBeenCalledTimes(1);
+    const merged = (api.setAI as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as {
+      embedding: { baseURL: string; apiKey: string; enabled: boolean };
+    };
+    expect(merged.embedding.enabled).toBe(true);
+    expect(merged.embedding.apiKey).toBe("local");
+    expect(merged.embedding.baseURL).not.toBe("http://127.0.0.1:6806");
   });
 
   it("rejects enable and disable together", async () => {

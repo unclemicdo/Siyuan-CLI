@@ -69,10 +69,10 @@ export function registerEmbeddingCommands(
     .command("set")
     .option("--enable")
     .option("--disable")
-    .option("--base-url <url>")
+    .option("--api-base-url <url>")
     .option("--model <name>")
     .option("--api-key <key>")
-    .option("--timeout <seconds>")
+    .option("--api-timeout <seconds>")
     .option("--dimensions <n>")
     .option("--concurrency <n>")
     .option("--batch-size <n>")
@@ -81,10 +81,10 @@ export function registerEmbeddingCommands(
       async (options: {
         enable?: boolean;
         disable?: boolean;
-        baseUrl?: string;
+        apiBaseUrl?: string;
         model?: string;
         apiKey?: string;
-        timeout?: string;
+        apiTimeout?: string;
         dimensions?: string;
         concurrency?: string;
         batchSize?: string;
@@ -97,10 +97,12 @@ export function registerEmbeddingCommands(
             setEmbedding(deps.embeddingApi, {
               enable: options.enable,
               disable: options.disable,
-              baseUrl: options.baseUrl,
+              baseUrl: options.apiBaseUrl,
               model: options.model,
               apiKey: options.apiKey,
-              timeout: parseOptionalInt(options.timeout, "--timeout", { min: 1 }),
+              timeout: parseOptionalInt(options.apiTimeout, "--api-timeout", {
+                min: 1
+              }),
               dimensions: parseOptionalInt(options.dimensions, "--dimensions", {
                 min: 0
               }),
