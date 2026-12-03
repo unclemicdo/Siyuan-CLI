@@ -60,7 +60,7 @@ Action:
 - `VALIDATION_INVALID_JSON`: structured JSON input such as `--attrs`, `--operations`, or `--conf` is malformed
 - `VALIDATION_FILE_READ_FAILED`: the referenced input file does not exist or cannot be read
 - `VALIDATION_FILE_DELETE_FAILED`: a requested cleanup step could not delete the temporary input file
-- `VALIDATION_INVALID_OPTION`: a flag value is syntactically valid but semantically unsupported, such as a non-absolute `template render --path` or unsupported `file --scope`
+- `VALIDATION_INVALID_OPTION`: a flag value is syntactically valid but semantically unsupported, such as a non-absolute `template render --path`, an empty search `--query`, an invalid `--method regex` pattern, a non-SELECT `--method sql` query, or an unknown `search --types` block type
 - `VALIDATION_UNSUPPORTED_OPTION`: the command intentionally rejects a flag, such as `template render-sprig --var`
 - `VALIDATION_MISSING_OPTION`: a required safety flag such as `file remove --force` was omitted
 

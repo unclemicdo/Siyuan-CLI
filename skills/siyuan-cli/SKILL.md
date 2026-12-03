@@ -1,6 +1,6 @@
 ---
 name: siyuan-cli
-description: Use when an agent needs to operate SiYuan through this repository's `sy` CLI instead of direct HTTP or MCP note writes, or when the user mentions Siyuan CLI, `sy` commands, command selection, `--json`, path/id resolution, AV work, template rendering, managed file staging, resource export, embedding / semantic search, or recovering from `CONFIG_*`, `API_*`, `SQL_*`, `EMBEDDING_*`, or other structured CLI failures.
+description: Use when an agent needs to operate SiYuan through this repository's `sy` CLI instead of direct HTTP or MCP note writes, or when the user mentions SiYuan CLI, `sy` commands, command selection, `--json`, path/id resolution, AV work, template rendering, managed file staging, resource export, embedding / semantic search, workspace search (keyword, query syntax, SQL, regex, hybrid), or recovering from `CONFIG_*`, `API_*`, `SQL_*`, `EMBEDDING_*`, or other structured CLI failures.
 ---
 
 # Siyuan CLI
@@ -48,6 +48,7 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - Use `av filter-sort --id <av-id> --block-id <block-id>` for saved filter/sort rules; `--block-id` is required by the official API.
 - Use `ref backlinks` against `/api/ref/getBacklink2` (the legacy `/api/ref/getBacklink` route is gone). Prefer `--sort` / `--mention-sort` over the removed `--before-len`.
 - Use `embedding test`, `embedding stat`, and `embedding search --query` for the workspace embedding model. Use `embedding get` to inspect config; it redacts `apiKey`.
+- Use `workflow search --query` as the default information-finding entry: it runs semantic and keyword engines in parallel, merges results with source attribution, and reports embedding index confidence. Use `search block --method keyword|query|sql|regex` only when a specific non-semantic mode is explicitly required.
 
 ## High-Risk Gotchas
 
@@ -70,6 +71,7 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - `doc resolve-path` and `path doc-id` work with SiYuan document paths, not workspace filesystem `.sy` file paths.
 - `embedding set` loads `getConf`, merges `ai.embedding`, and posts the full `ai` object. Do not invent a partial-update path. Empty embedding `apiKey` is treated as unconfigured even for local llama-server; use a dummy key such as `local`.
 - `embedding test` maps kernel `matched:false` (still `code=0`) to `EMBEDDING_TEST_FAILED` and exit 1.
+- `search block --method sql` accepts only a single `SELECT` statement and in practice returns rows only for `SELECT *`; the kernel silently returns empty for partial projections and never executes non-SELECT statements. Both search endpoints have no `notebook` field (the CLI maps `--notebook` to the kernel `paths` filter), and the full-text endpoint's `method=4` does not actually run a semantic search.
 
 ## AV (Attribute View) rendering
 
@@ -81,5 +83,6 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - Read `references/command-selection.md` when choosing commands.
 - Read `references/knowledge-management.md` when the task is about tags, backlinks, backmentions, graph queries, or block-ref migration.
 - Read `references/embedding.md` when the task is about embedding config, indexer status, or semantic search.
+- Read `references/search.md` when the task is about finding information in the workspace: keyword, query syntax, SQL, regex, or hybrid semantic search.
 - Read `references/recipes.md` when the task spans multiple CLI steps.
 - Read `references/error-handling.md` when setup is uncertain or a command fails.

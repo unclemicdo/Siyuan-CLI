@@ -13,6 +13,7 @@
 - If the task depends on existing content and the user only provides a readable path, resolve it before mutation.
 - If the task is about tags, backlinks, backmentions, graph views, or ref transfer, read `knowledge-management.md`.
 - If the task is about embedding models or semantic search, read `embedding.md`. Do not use official SiYuan MCP.
+- If the task is about finding information in the workspace, read `search.md` and prefer `workflow search`.
 
 ## Preferred command mapping
 
@@ -36,6 +37,7 @@
 | Read-only analysis over note data | `sql query` | Keep queries read-only. After recent writes, prefer `sql flush` first. |
 | Tags, backlinks, graph, or ref transfer | See `knowledge-management.md` | Use the dedicated knowledge-management reference for command choice and examples. |
 | Embedding config, indexer, or semantic search | `embedding test`, `embedding search --query` | Use `sy embedding ...`, not official SiYuan MCP. `get` redacts apiKey. `set` / `reindex` / `retry` need explicit authorization. |
+| Find information (keyword, semantic, or both) | `workflow search --query` | Default search entry: parallel semantic + keyword, merged with source attribution. Escape hatch: `search block --method keyword\|query\|sql\|regex`. |
 | Produce structured report output from SQL | `workflow sql-report` | Prefer when rows need downstream summarization. |
 | Interactive exploration | `repl` | Prefer only for human-guided exploration, not normal automation. |
 

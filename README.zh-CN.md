@@ -303,11 +303,13 @@ token 解析优先级：
 - `embedding search`
 - `embedding reindex`
 - `embedding retry`
+- `search block`
 - `sql query`
 - `sql explain-safety`
 - `workflow doc-upsert`
 - `workflow block-batch`
 - `workflow sql-report`
+- `workflow search`
 
 ## JSON 模式
 

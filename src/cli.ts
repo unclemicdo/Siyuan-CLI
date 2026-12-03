@@ -48,6 +48,11 @@ import {
   type EmbeddingCommandDeps
 } from "./commands/embedding.js";
 import {
+  registerSearchCommands,
+  type SearchApi,
+  type SearchCommandDeps
+} from "./commands/search.js";
+import {
   registerAvCommands,
   type AvApi,
   type AvCommandDeps
@@ -109,6 +114,7 @@ export interface CliDeps
     RefCommandDeps,
     GraphCommandDeps,
     EmbeddingCommandDeps,
+    SearchCommandDeps,
     AvCommandDeps,
     TemplateCommandDeps,
     FileCommandDeps,
@@ -128,6 +134,7 @@ export interface CliDepsInput {
   refApi?: Partial<RefApi>;
   graphApi?: Partial<GraphApi>;
   embeddingApi?: Partial<EmbeddingApi>;
+  searchApi?: Partial<SearchApi>;
   avApi?: Partial<AvApi>;
   templateApi?: Partial<TemplateApi>;
   fileApi?: Partial<FileApi>;
@@ -166,6 +173,7 @@ export function createCli(input: CliDepsInput = {}): Command {
   registerRefCommands(program, deps);
   registerGraphCommands(program, deps);
   registerEmbeddingCommands(program, deps);
+  registerSearchCommands(program, deps);
   registerAvCommands(program, deps);
   registerTemplateCommands(program, deps);
   registerFileCommands(program, deps);
@@ -219,6 +227,7 @@ function createDeps(
   const defaultRefApi = createDefaultRefApi(createClient);
   const defaultGraphApi = createDefaultGraphApi(createClient);
   const defaultEmbeddingApi = createDefaultEmbeddingApi(createClient);
+  const defaultSearchApi = createDefaultSearchApi(createClient);
   const defaultAvApi = createDefaultAvApi(createClient);
   const defaultTemplateApi = createDefaultTemplateApi(createClient);
   const defaultFileApi = createDefaultFileApi(createClient);
@@ -253,7 +262,10 @@ function createDeps(
     : defaultGraphApi;
   const embeddingApi = input.embeddingApi
     ? bindEmbeddingApi(input.embeddingApi, defaultEmbeddingApi)
-    : defaultEmbeddingApi;
+  : defaultEmbeddingApi;
+  const searchApi = input.searchApi
+    ? bindSearchApi(input.searchApi, defaultSearchApi)
+    : defaultSearchApi;
   const avApi = input.avApi ? bindAvApi(input.avApi, defaultAvApi) : defaultAvApi;
   const templateApi = input.templateApi
     ? bindTemplateApi(input.templateApi, defaultTemplateApi)
@@ -281,6 +293,7 @@ function createDeps(
     refApi,
     graphApi,
     embeddingApi,
+    searchApi,
     avApi,
     templateApi,
     fileApi,
@@ -622,7 +635,10 @@ function createDefaultWorkflowApi(createClient: () => SiyuanClient): WorkflowApi
     query: async (stmt: string) => {
       const result = await createClient().querySql(stmt);
       return Array.isArray(result) ? result : [];
-    }
+    },
+    semanticSearchBlock: async (input) => createClient().semanticSearchBlock(input),
+    fullTextSearchBlock: async (input) => createClient().fullTextSearchBlock(input),
+    getEmbeddingStat: async () => createClient().getEmbeddingStat()
   };
 }
 
@@ -678,6 +694,19 @@ function createDefaultEmbeddingApi(createClient: () => SiyuanClient): EmbeddingA
     reindexEmbedding: async () => createClient().reindexEmbedding(),
     retryFailedEmbedding: async () => createClient().retryFailedEmbedding(),
     semanticSearchBlock: async (input) => createClient().semanticSearchBlock(input)
+  };
+}
+
+function createDefaultSearchApi(createClient: () => SiyuanClient): SearchApi {
+  return {
+    fullTextSearchBlock: async (input) => createClient().fullTextSearchBlock(input)
+  };
+}
+
+function bindSearchApi(searchApi: Partial<SearchApi>, fallback: SearchApi): SearchApi {
+  return {
+    fullTextSearchBlock:
+      searchApi.fullTextSearchBlock?.bind(searchApi) ?? fallback.fullTextSearchBlock
   };
 }
 
@@ -815,7 +844,15 @@ function bindWorkflowApi(
     createDoc: workflowApi.createDoc?.bind(workflowApi) ?? fallback.createDoc,
     appendBlock: workflowApi.appendBlock?.bind(workflowApi) ?? fallback.appendBlock,
     updateBlock: workflowApi.updateBlock?.bind(workflowApi) ?? fallback.updateBlock,
-    query: workflowApi.query?.bind(workflowApi) ?? fallback.query
+    query: workflowApi.query?.bind(workflowApi) ?? fallback.query,
+    semanticSearchBlock:
+      workflowApi.semanticSearchBlock?.bind(workflowApi) ??
+      fallback.semanticSearchBlock,
+    fullTextSearchBlock:
+      workflowApi.fullTextSearchBlock?.bind(workflowApi) ??
+      fallback.fullTextSearchBlock,
+    getEmbeddingStat:
+      workflowApi.getEmbeddingStat?.bind(workflowApi) ?? fallback.getEmbeddingStat
   };
 }
 

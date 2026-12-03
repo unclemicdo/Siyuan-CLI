@@ -10,6 +10,13 @@ import {
   blockBatch,
   type BlockBatchOperation
 } from "../workflows/block-batch.js";
+import { searchWorkflow } from "../workflows/search.js";
+import {
+  parseGroupByName,
+  parsePositiveInt,
+  parseTypesCsv,
+  requireNonEmptyQuery
+} from "../utils/search-args.js";
 import { docUpsert } from "../workflows/doc-upsert.js";
 import { sqlReport } from "../workflows/sql-report.js";
 
@@ -37,8 +44,26 @@ export interface WorkflowApi {
     data: string;
     dataType: "markdown" | "dom";
   }) => Promise<unknown>;
+  semanticSearchBlock: (input: {
+    query: string;
+    notebook?: string;
+    types?: Record<string, boolean>;
+    groupBy?: number;
+    page: number;
+    pageSize: number;
+  }) => Promise<unknown>;
+  fullTextSearchBlock: (input: {
+    query: string;
+    method: number;
+    notebook?: string;
+    types?: Record<string, boolean>;
+    groupBy?: number;
+    page: number;
+    pageSize: number;
+  }) => Promise<unknown>;
+  getEmbeddingStat: () => Promise<unknown>;
   query: (stmt: string) => Promise<unknown[]>;
-}
+ }
 
 export interface WorkflowCommandDeps {
   workflowApi: WorkflowApi;
@@ -142,7 +167,40 @@ export function registerWorkflowCommands(
         write: deps.write
       });
     });
-}
+
+  workflow
+    .command("search")
+    .requiredOption("--query <text>")
+    .option("--notebook <id>")
+    .option("--types <csv>", "block types, e.g. document,heading")
+    .option("--group-by <name>", "doc to group results by document")
+    .option("--page-size <n>", "page size per engine", "10")
+    .option("--json")
+    .action(
+      async (options: {
+        query: string;
+        notebook?: string;
+        types?: string;
+        groupBy?: string;
+        pageSize: string;
+        json?: boolean;
+      }) => {
+        await executeCommand({
+          command: "workflow.search",
+          json: options.json,
+          action: async () =>
+            searchWorkflow(deps.workflowApi, {
+              query: requireNonEmptyQuery(options.query),
+              notebook: options.notebook,
+              types: parseTypesCsv(options.types),
+              groupByDoc: parseGroupByName(options.groupBy) === 1,
+              pageSize: parsePositiveInt(options.pageSize, "--page-size", 1)
+            }),
+          write: deps.write
+        });
+      }
+    );
+ }
 
 async function parseOperations(raw?: string): Promise<BlockBatchOperation[]> {
   const source = raw ?? (await readStdin()).trim();

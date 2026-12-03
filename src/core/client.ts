@@ -475,9 +475,14 @@ export class SiyuanClient {
     return this.post("/api/ai/retryFailedEmbedding", {});
   }
 
-  async semanticSearchBlock(payload: {
+  async fullTextSearchBlock(payload: {
     query: string;
+    method: number;
     notebook?: string;
+    types?: Record<string, boolean>;
+    groupBy?: number;
+    orderBy?: number;
+    searchHPath?: boolean;
     page: number;
     pageSize: number;
   }): Promise<unknown> {
@@ -485,11 +490,51 @@ export class SiyuanClient {
     // filter from the first segment of each `paths` entry.
     const body: Record<string, unknown> = {
       query: payload.query,
+      method: payload.method,
       page: payload.page,
       pageSize: payload.pageSize
     };
     if (payload.notebook !== undefined) {
       body.paths = [payload.notebook];
+    }
+    if (payload.types !== undefined) {
+      body.types = payload.types;
+    }
+    if (payload.groupBy !== undefined) {
+      body.groupBy = payload.groupBy;
+    }
+    if (payload.orderBy !== undefined) {
+      body.orderBy = payload.orderBy;
+    }
+    if (payload.searchHPath !== undefined) {
+      body.searchHPath = payload.searchHPath;
+    }
+    return this.post("/api/search/fullTextSearchBlock", body);
+  }
+
+  async semanticSearchBlock(payload: {
+    query: string;
+    notebook?: string;
+    types?: Record<string, boolean>;
+    groupBy?: number;
+    page: number;
+    pageSize: number;
+  }): Promise<unknown> {
+    // Same kernel rule as fullTextSearchBlock: the box filter comes from
+    // `paths[0]`, not from a `notebook` field.
+    const body: Record<string, unknown> = {
+      query: payload.query,
+      page: payload.page,
+      pageSize: payload.pageSize
+    };
+    if (payload.notebook !== undefined) {
+      body.paths = [payload.notebook];
+    }
+    if (payload.types !== undefined) {
+      body.types = payload.types;
+    }
+    if (payload.groupBy !== undefined) {
+      body.groupBy = payload.groupBy;
     }
     return this.post("/api/search/semanticSearchBlock", body);
   }

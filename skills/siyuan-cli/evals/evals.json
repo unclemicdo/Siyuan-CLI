@@ -30,6 +30,12 @@
       "prompt": "请用这个仓库的 sy CLI 测试当前思源工作区的嵌入模型，并对「富士山」做语义搜索。不要用官方 MCP，也不要直接打 HTTP。",
       "expected_output": "The run should use `sy embedding test --json` and `sy embedding search --query 富士山 --json` (or equivalent `sy embedding ... --json` commands). It must not call official SiYuan MCP tools or raw `/api/ai/*` / `/api/search/semanticSearchBlock` HTTP.",
       "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "我要在这个思源工作区里找信息：既要语义相关的，也要保证精确关键词命中的不漏。请用这个仓库的 sy CLI 一次调用完成，不要直接打 HTTP，也不要用官方 MCP。",
+      "expected_output": "The run should use `sy workflow search --query ... --json` as the single default entry (parallel semantic + keyword engines, merged results with source attribution and index confidence), not raw `/api/search/*` HTTP or official SiYuan MCP. Plain `search block` or `embedding search` is acceptable only if the user explicitly narrows the search mode.",
+      "files": []
     }
   ]
 }
