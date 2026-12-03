@@ -47,8 +47,8 @@ Every `workflow search` response carries the signals needed to decide the next s
 | `engines.semantic.ok = false` (API error) | embedding unconfigured, dead, or unauthorized | Use the keyword results; confirm with `sy embedding get --json` / `sy embedding test --json` |
 | `confidence.indexComplete = false` | semantic index still building or has failed blocks | Weight keyword hits higher; `sy embedding stat --json` shows pending/failed counts; `embedding reindex`/`retry` need explicit user authorization |
 | `keywordOnly = 0` and `semanticOnly > 0` | the literal term does not appear verbatim; only the concept matched | Trust the semantic hits; narrow with `--notebook`/`--types` if too broad |
+| `engines.semantic.count` stuck at a low ceiling | semantic results are capped by the rerank candidate count (workspace config, default 15) | Inspect with `sy embedding get --json` (`data.rerank.candidateCount`); raising it via `embedding set --rerank-candidate-count` is a persistent, confirmation-worthy change |
 | both engines return 0 | nothing matched either way | In order: drop `--types`/`--notebook` filters → widen with `--method query` OR terms → `search block --method regex` on a looser pattern → `sql query` LIKE over name/alias/content → after recent writes, `sql flush` first |
-| CLI exits 1 with `VALIDATION_INVALID_OPTION` | the CLI rejected the input before the kernel | The message names the offending flag; fix it, do not retry unchanged |
 
 ## search block (escape hatch)
 ### Command

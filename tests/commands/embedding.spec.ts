@@ -75,10 +75,16 @@ describe("embedding commands", () => {
       dimensions: 0,
       concurrency: 1,
       batchSize: 10,
-      apiKeySet: true
+      apiKeySet: true,
+      rerank: {
+        enabled: true,
+        candidateCount: 15,
+        apiKeySet: true
+      }
     });
     expect(JSON.stringify(payload)).not.toContain("embed-secret");
     expect(JSON.stringify(payload)).not.toContain("openai-secret");
+    expect(JSON.stringify(payload)).not.toContain("rerank-secret");
   });
 
   it("merges embedding set onto the full AI object", async () => {

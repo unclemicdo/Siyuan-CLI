@@ -19,6 +19,7 @@ export interface EmbeddingSetInput {
   dimensions?: number;
   concurrency?: number;
   batchSize?: number;
+  rerankCandidateCount?: number;
 }
 
 export interface PublicEmbeddingConfig {
@@ -30,6 +31,11 @@ export interface PublicEmbeddingConfig {
   concurrency: number;
   batchSize: number;
   apiKeySet: boolean;
+  rerank: {
+    enabled: boolean;
+    candidateCount: number;
+    apiKeySet: boolean;
+  };
 }
 
 export interface EmbeddingApi {
@@ -60,7 +66,11 @@ export function registerEmbeddingCommands(
       await executeCommand({
         command: "embedding.get",
         json: options.json,
-        action: async () => publicEmbedding(await loadEmbedding(deps.embeddingApi)),
+        action: async () =>
+          publicEmbedding(
+            await loadEmbedding(deps.embeddingApi),
+            await loadRerank(deps.embeddingApi)
+          ),
         write: deps.write
       });
     });
@@ -76,6 +86,7 @@ export function registerEmbeddingCommands(
     .option("--dimensions <n>")
     .option("--concurrency <n>")
     .option("--batch-size <n>")
+    .option("--rerank-candidate-count <n>")
     .option("--json")
     .action(
       async (options: {
@@ -88,6 +99,7 @@ export function registerEmbeddingCommands(
         dimensions?: string;
         concurrency?: string;
         batchSize?: string;
+        rerankCandidateCount?: string;
         json?: boolean;
       }) => {
         await executeCommand({
@@ -111,7 +123,12 @@ export function registerEmbeddingCommands(
               }),
               batchSize: parseOptionalInt(options.batchSize, "--batch-size", {
                 min: 1
-              })
+              }),
+              rerankCandidateCount: parseOptionalInt(
+                options.rerankCandidateCount,
+                "--rerank-candidate-count",
+                { min: 1 }
+              )
             }),
           write: deps.write
         });
@@ -247,12 +264,13 @@ async function setEmbedding(
     input.timeout !== undefined ||
     input.dimensions !== undefined ||
     input.concurrency !== undefined ||
-    input.batchSize !== undefined;
+    input.batchSize !== undefined ||
+    input.rerankCandidateCount !== undefined;
 
   if (!hasPatch) {
     throw new SiyuanCliError(
       "VALIDATION_MISSING_OPTION",
-      "embedding set requires at least one of --enable, --disable, --base-url, --model, --api-key, --timeout, --dimensions, --concurrency, or --batch-size"
+      "embedding set requires at least one of --enable, --disable, --api-base-url, --model, --api-key, --api-timeout, --dimensions, --concurrency, --batch-size, or --rerank-candidate-count"
     );
   }
 
@@ -306,13 +324,23 @@ async function setEmbedding(
   }
 
   current.embedding = embedding;
+  if (input.rerankCandidateCount !== undefined) {
+    const rerank = asRecord(current.rerank);
+    rerank.candidateCount = input.rerankCandidateCount;
+    current.rerank = rerank;
+  }
   await api.setAI(current);
-  return publicEmbedding(embedding);
+  return publicEmbedding(embedding, asRecord(current.rerank));
 }
 
 async function loadEmbedding(api: EmbeddingApi): Promise<Record<string, unknown>> {
   const ai = await loadAi(api);
   return asRecord(ai.embedding);
+}
+
+async function loadRerank(api: EmbeddingApi): Promise<Record<string, unknown>> {
+  const ai = await loadAi(api);
+  return asRecord(ai.rerank);
 }
 
 async function loadAi(api: EmbeddingApi): Promise<Record<string, unknown>> {
@@ -321,8 +349,12 @@ async function loadAi(api: EmbeddingApi): Promise<Record<string, unknown>> {
   return asRecord(conf.ai);
 }
 
-function publicEmbedding(embedding: Record<string, unknown>): PublicEmbeddingConfig {
+function publicEmbedding(
+  embedding: Record<string, unknown>,
+  rerank: Record<string, unknown>
+): PublicEmbeddingConfig {
   const apiKey = typeof embedding.apiKey === "string" ? embedding.apiKey : "";
+  const rerankKey = typeof rerank.apiKey === "string" ? rerank.apiKey : "";
   return {
     enabled: Boolean(embedding.enabled),
     baseURL: typeof embedding.baseURL === "string" ? embedding.baseURL : "",
@@ -331,7 +363,13 @@ function publicEmbedding(embedding: Record<string, unknown>): PublicEmbeddingCon
     dimensions: typeof embedding.dimensions === "number" ? embedding.dimensions : 0,
     concurrency: typeof embedding.concurrency === "number" ? embedding.concurrency : 0,
     batchSize: typeof embedding.batchSize === "number" ? embedding.batchSize : 0,
-    apiKeySet: apiKey.length > 0
+    apiKeySet: apiKey.length > 0,
+    rerank: {
+      enabled: rerank.enabled === true,
+      candidateCount:
+        typeof rerank.candidateCount === "number" ? rerank.candidateCount : 0,
+      apiKeySet: rerankKey.length > 0
+    }
   };
 }
 

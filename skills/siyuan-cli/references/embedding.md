@@ -63,6 +63,7 @@ sy embedding search --query "富士山" --json
 - `--api-key <key>`: required when enabling; dummy `local` is enough for llama-server
 - `--dimensions <n>`: `0` means provider default
 - `--api-timeout <seconds>`
+- `--rerank-candidate-count <n>`: persistent workspace config (confirmation-worthy, affects GUI too). It is both the semantic recall ceiling — every semantic query returns at most this many blocks — and the rerank inference pool, so raising it increases recall and rerank latency roughly linearly. Inspect via `embedding get` (`data.rerank`).
 - `--concurrency <n>`
 - `--batch-size <n>`
 
@@ -71,3 +72,7 @@ sy embedding search --query "富士山" --json
 ```bash
 sy embedding set --enable --api-base-url http://[REDACTED_IP]:8230/v1 --model granite-embedding-97M-multilingual-r2-Q8_0.gguf --api-key local --dimensions 0 --json
 ```
+
+## Rerank candidate count
+
+`sy embedding get --json` reports a `rerank` summary: `{enabled, candidateCount, apiKeySet}`. `candidateCount` (workspace default 15) caps semantic search results — `--page-size` or pagination cannot exceed it — and sets the rerank pool, the dominant semantic latency component. Changing it via `embedding set --rerank-candidate-count <n>` is a persistent global config change: authorize explicitly, and do not treat it as a per-query knob.
