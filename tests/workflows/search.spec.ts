@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCli } from "../../src/cli.js";
 import { SiyuanCliError } from "../../src/core/errors.js";
 import type { WorkflowApi } from "../../src/commands/workflow.js";
-import { searchWorkflow } from "../../src/workflows/search.js";
+import { FUSION_FETCH_MIN, searchWorkflow } from "../../src/workflows/search.js";
 afterEach(() => {
   vi.restoreAllMocks();
   process.exitCode = 0;
@@ -288,7 +288,7 @@ describe("workflow search", () => {
       notebook: "nb-1",
       types: { document: true },
       page: 1,
-      pageSize: 10
+      pageSize: FUSION_FETCH_MIN
     });
     expect(fullTextSearchBlock).toHaveBeenCalledWith({
       query: "会议记录",
@@ -296,7 +296,7 @@ describe("workflow search", () => {
       notebook: "nb-1",
       types: { document: true },
       page: 1,
-      pageSize: 10
+      pageSize: FUSION_FETCH_MIN
     });
   });
 
@@ -333,5 +333,96 @@ describe("workflow search", () => {
     expect(fullTextSearchBlock).not.toHaveBeenCalled();
     const payload = parseWritten(write) as { error: { code: string } };
     expect(payload.error.code).toBe("VALIDATION_INVALID_OPTION");
+  });
+
+  it("orders merged results by reciprocal rank fusion, not source tiers", async () => {
+    const semanticBlocks = Array.from({ length: 9 }, (_, i) => block(`b${i + 1}`));
+    semanticBlocks.push(block("x")); // semantic rank 10
+    const api = {
+      getEmbeddingStat: async () => statOver(),
+      semanticSearchBlock: async () => ({
+        blocks: semanticBlocks,
+        matchedBlockCount: 10
+      }),
+      fullTextSearchBlock: async () => ({
+        blocks: [block("x"), block("k1")], // keyword ranks 1 and 2
+        matchedBlockCount: 2
+      })
+    };
+
+    const result = await searchWorkflow(api, { query: "q", pageSize: 20 });
+
+    // RRF: x (both, ranks 10 + 1) dominates the top; k1 (keyword rank 2,
+    // 1/62) rises above b3..b9 instead of trailing the whole semantic tier.
+    expect(result.results.map((r) => [r.id, r.source])).toEqual([
+      ["x", "both"],
+      ["b1", "semantic"],
+      ["b2", "semantic"],
+      ["k1", "keyword"],
+      ["b3", "semantic"],
+      ["b4", "semantic"],
+      ["b5", "semantic"],
+      ["b6", "semantic"],
+      ["b7", "semantic"],
+      ["b8", "semantic"],
+      ["b9", "semantic"]
+    ]);
+  });
+
+  it("truncates fused results to the requested page and counts only what is returned", async () => {
+    const api = {
+      getEmbeddingStat: async () => statOver(),
+      semanticSearchBlock: async () => ({
+        blocks: [block("s1"), block("s2"), block("s3")],
+        matchedBlockCount: 3
+      }),
+      fullTextSearchBlock: async () => ({
+        blocks: [block("k1"), block("k2"), block("k3")],
+        matchedBlockCount: 3
+      })
+    };
+
+    const result = await searchWorkflow(api, { query: "q", pageSize: 2 });
+
+    // The fused pool is 6 blocks; --page-size caps the visible results and
+    // counts describes exactly those, while engine counts stay per-engine.
+    expect(result.results.map((r) => r.id)).toEqual(["s1", "k1"]);
+    expect(result.counts).toEqual({
+      merged: 2,
+      both: 0,
+      semanticOnly: 1,
+      keywordOnly: 1
+    });
+    expect(result.engines.semantic.count).toBe(3);
+    expect(result.engines.keyword.count).toBe(3);
+  });
+
+  it("orders grouped docs by their best member's fused score", async () => {
+    const docBlock = (id: string, root: string) => ({
+      ...block(id),
+      rootID: root
+    });
+    const api = {
+      getEmbeddingStat: async () => statOver(),
+      semanticSearchBlock: async () => ({
+        blocks: [docBlock("b1", "r1"), docBlock("s2", "r2")],
+        matchedBlockCount: 2
+      }),
+      fullTextSearchBlock: async () => ({
+        blocks: [docBlock("k1", "r3")],
+        matchedBlockCount: 1
+      })
+    };
+
+    const result = await searchWorkflow(api, {
+      query: "q",
+      pageSize: 10,
+      groupByDoc: true
+    });
+
+    // b1 (semantic rank 1) ties k1 (keyword rank 1): the source tiebreak
+    // keeps r1 first, but the fused score lifts the keyword doc above the
+    // semantic rank-2 doc — the old source-tier order was r1, r2, r3.
+    expect(result.results.map((r) => r.rootID)).toEqual(["r1", "r3", "r2"]);
   });
 });

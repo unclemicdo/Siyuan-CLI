@@ -205,6 +205,32 @@ function confidenceFrom(stat: Record<string, unknown>): {
 
 const SOURCE_RANK: Record<Source, number> = { both: 0, semantic: 1, keyword: 2 };
 
+// Reciprocal Rank Fusion (Cormack et al.): each block scores the sum over
+// engines of 1 / (K + rank). Rank-only fusion sidesteps the fact that the two
+// engine orders live on incomparable scales (the semantic channel is the
+// kernel's post-rerank ordering, the keyword channel is full-text relevance);
+// agreement (source "both") dominates naturally because both ranks contribute.
+const RRF_K = 60;
+
+// Engines are fetched deeper than the requested page so the fusion pool has
+// ranks to fuse; the kernel silently caps semantic results at the rerank
+// candidate count, so widening mostly benefits the keyword channel. Fused
+// results are truncated back to --page-size before output.
+export const FUSION_FETCH_MIN = 30;
+
+interface FusedBlock extends BlockResult {
+  semanticRank: number | null;
+  keywordRank: number | null;
+  rrfScore: number;
+}
+
+interface FusedDoc {
+  doc: BlockResult;
+  source: Source;
+  children: FusedBlock[];
+  rrfScore: number;
+}
+
 function mergeSources(a: Source, b: Source): Source {
   if (a === b) {
     return a;
@@ -212,44 +238,88 @@ function mergeSources(a: Source, b: Source): Source {
   return "both";
 }
 
+function toPlainBlock(block: FusedBlock): BlockResult {
+  return {
+    id: block.id,
+    box: block.box,
+    rootID: block.rootID,
+    hPath: block.hPath,
+    type: block.type,
+    content: block.content,
+    updated: block.updated,
+    source: block.source
+  };
+}
+
+function rankTiebreak(a: FusedBlock, b: FusedBlock): number {
+  const tier = SOURCE_RANK[a.source] - SOURCE_RANK[b.source];
+  if (tier !== 0) {
+    return tier;
+  }
+  const semantic = (a.semanticRank ?? Infinity) - (b.semanticRank ?? Infinity);
+  if (semantic !== 0) {
+    return semantic;
+  }
+  const keyword = (a.keywordRank ?? Infinity) - (b.keywordRank ?? Infinity);
+  if (keyword !== 0) {
+    return keyword;
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 function mergeBlocks(
   semanticBlocks: Record<string, unknown>[],
   keywordBlocks: Record<string, unknown>[]
-): BlockResult[] {
-  const byId = new Map<string, BlockResult>();
-  for (const block of semanticBlocks) {
+): FusedBlock[] {
+  const byId = new Map<string, FusedBlock>();
+  semanticBlocks.forEach((block, index) => {
     const id = stringField(block, "id");
     if (id.length === 0) {
-      continue;
+      return;
     }
-    byId.set(id, projectBlock(block, "semantic"));
-  }
-  for (const block of keywordBlocks) {
+    byId.set(id, {
+      ...projectBlock(block, "semantic"),
+      semanticRank: index + 1,
+      keywordRank: null,
+      rrfScore: 0
+    });
+  });
+  keywordBlocks.forEach((block, index) => {
     const id = stringField(block, "id");
     if (id.length === 0) {
-      continue;
+      return;
     }
     const existing = byId.get(id);
     if (existing) {
+      existing.keywordRank = index + 1;
       existing.source = "both";
     } else {
-      byId.set(id, projectBlock(block, "keyword"));
+      byId.set(id, {
+        ...projectBlock(block, "keyword"),
+        semanticRank: null,
+        keywordRank: index + 1,
+        rrfScore: 0
+      });
+    }
+  });
+  const fused = [...byId.values()];
+  for (const block of fused) {
+    if (block.semanticRank !== null) {
+      block.rrfScore += 1 / (RRF_K + block.semanticRank);
+    }
+    if (block.keywordRank !== null) {
+      block.rrfScore += 1 / (RRF_K + block.keywordRank);
     }
   }
-  return [...byId.values()].sort(
-    (a, b) => SOURCE_RANK[a.source] - SOURCE_RANK[b.source]
-  );
+  return fused.sort((a, b) => b.rrfScore - a.rrfScore || rankTiebreak(a, b));
 }
 
 // The kernel's document grouping is inconsistent across search endpoints (the
 // full-text endpoint returns document representatives, the semantic endpoint
 // only reorders), so --group-by doc always groups flat results client-side by
-// root document.
-function groupByDocument(blocks: BlockResult[]): MergedResult[] {
-  const byRoot = new Map<
-    string,
-    MergedResult & { children: BlockResult[] }
-  >();
+// root document. Doc order follows the best member's fused score.
+function groupByDocument(blocks: FusedBlock[]): FusedDoc[] {
+  const byRoot = new Map<string, FusedDoc>();
   for (const block of blocks) {
     if (block.rootID.length === 0) {
       continue;
@@ -258,17 +328,33 @@ function groupByDocument(blocks: BlockResult[]): MergedResult[] {
     if (existing) {
       existing.children.push(block);
       existing.source = mergeSources(existing.source, block.source);
+      if (block.rrfScore > existing.rrfScore) {
+        existing.rrfScore = block.rrfScore;
+      }
     } else {
       byRoot.set(block.rootID, {
-        ...block,
+        doc: toPlainBlock(block),
         source: block.source,
-        children: [block]
+        children: [block],
+        rrfScore: block.rrfScore
       });
     }
   }
   return [...byRoot.values()].sort(
-    (a, b) => SOURCE_RANK[a.source] - SOURCE_RANK[b.source]
+    (a, b) =>
+      b.rrfScore - a.rrfScore || SOURCE_RANK[a.source] - SOURCE_RANK[b.source]
   );
+}
+
+function toPlainResult(result: FusedBlock | FusedDoc): MergedResult {
+  if ("children" in result) {
+    return {
+      ...result.doc,
+      source: result.source,
+      children: result.children.map(toPlainBlock)
+    };
+  }
+  return toPlainBlock(result);
 }
 
 function countSources(results: MergedResult[]): {
@@ -315,6 +401,7 @@ export async function searchWorkflow(
   results: MergedResult[];
 }> {
   const semanticBudget = input.semanticTimeoutMs ?? DEFAULT_SEMANTIC_TIMEOUT_MS;
+  const fetchSize = Math.max(input.pageSize, FUSION_FETCH_MIN);
   const [stat, semantic, keyword] = await Promise.all([
     settle(api.getEmbeddingStat()),
     settleWithTimeout(
@@ -323,7 +410,7 @@ export async function searchWorkflow(
         notebook: input.notebook,
         types: input.types,
         page: 1,
-        pageSize: input.pageSize
+        pageSize: fetchSize
       }),
       semanticBudget,
       "SEMANTIC_ENGINE_TIMEOUT"
@@ -335,7 +422,7 @@ export async function searchWorkflow(
         notebook: input.notebook,
         types: input.types,
         page: 1,
-        pageSize: input.pageSize
+        pageSize: fetchSize
       })
     )
   ]);
@@ -348,7 +435,10 @@ export async function searchWorkflow(
     : [];
 
   const merged = mergeBlocks(semanticBlocks, keywordBlocks);
-  const results = input.groupByDoc === true ? groupByDocument(merged) : merged;
+  const fused = input.groupByDoc === true ? groupByDocument(merged) : merged;
+  const results = fused
+    .slice(0, input.pageSize)
+    .map((result) => toPlainResult(result));
 
   return {
     query: input.query,

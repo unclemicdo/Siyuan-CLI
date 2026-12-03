@@ -28,14 +28,14 @@ Do not use raw `/api/search/*` HTTP or official SiYuan MCP for these. Use `sy se
 - `--notebook <id>`: optional notebook filter (both engines)
 - `--semantic-timeout <seconds>`: semantic engine time budget, default `10`. On timeout the engine degrades to `ok:false` with error code `SEMANTIC_ENGINE_TIMEOUT` and keyword results still return — the kernel's own embedding timeout defaults to 30s, which would otherwise stall the whole call.
 - `--group-by doc`: group results by root document — the CLI groups flat engine results client-side into `{rootID, box, hPath, source, children[]}` per doc (kernel grouping is inconsistent across engines, so it is never relied upon).
-- `--page-size <n>`: per-engine page size, default `10`
+- `--page-size <n>`: returned result count, default `10`. Engines are internally fetched deeper (max(n, 30)) so rank fusion has a pool to work over; fused results are truncated back to n. The semantic engine is still capped by the rerank candidate count.
 
 ### Output
 
 - `engines.semantic` / `engines.keyword`: `{ok, count, matchedBlockCount, error}`. One engine failing (e.g. embedding unconfigured) does not fail the call — the other engine still returns.
 - `confidence`: embedding index completeness from `embedding stat` (`indexComplete` false means semantic coverage is partial; treat low recall accordingly).
-- `counts`: `{merged, both, semanticOnly, keywordOnly}`.
-- `results[]`: `id, box, rootID, hPath, type, content (with <mark>), updated, source` where `source` is `both` / `semantic` / `keyword`, ordered both → semantic → keyword.
+- `counts`: `{merged, both, semanticOnly, keywordOnly}` — describes the returned (truncated) results; `engines.*.count` is the per-engine return count.
+- `results[]`: `id, box, rootID, hPath, type, content (with <mark>), updated, source` where `source` is `both` / `semantic` / `keyword`, ordered by reciprocal rank fusion (RRF, K=60) over both engines' ranks — agreement (`both`) dominates naturally; ties fall back to `both` → `semantic` → `keyword`. With `--group-by doc`, documents order by their best member's fused score and `children` keep the fused order.
 
 ## Signals and recovery
 
