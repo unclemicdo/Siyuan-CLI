@@ -174,6 +174,7 @@ export function registerWorkflowCommands(
     .option("--notebook <id>")
     .option("--types <csv>", "block types, e.g. document,heading")
     .option("--group-by <name>", "doc to group results by document")
+    .option("--semantic-timeout <seconds>", "semantic engine time budget", "10")
     .option("--page-size <n>", "page size per engine", "10")
     .option("--json")
     .action(
@@ -182,6 +183,7 @@ export function registerWorkflowCommands(
         notebook?: string;
         types?: string;
         groupBy?: string;
+        semanticTimeout: string;
         pageSize: string;
         json?: boolean;
       }) => {
@@ -194,6 +196,12 @@ export function registerWorkflowCommands(
               notebook: options.notebook,
               types: parseTypesCsv(options.types),
               groupByDoc: parseGroupByName(options.groupBy) === 1,
+              semanticTimeoutMs:
+                parsePositiveInt(
+                  options.semanticTimeout,
+                  "--semantic-timeout",
+                  1
+                ) * 1000,
               pageSize: parsePositiveInt(options.pageSize, "--page-size", 1)
             }),
           write: deps.write

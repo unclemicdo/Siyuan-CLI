@@ -72,6 +72,7 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - `embedding set` loads `getConf`, merges `ai.embedding`, and posts the full `ai` object. Do not invent a partial-update path. Empty embedding `apiKey` is treated as unconfigured even for local llama-server; use a dummy key such as `local`.
 - `embedding test` maps kernel `matched:false` (still `code=0`) to `EMBEDDING_TEST_FAILED` and exit 1.
 - `search block --method sql` accepts only a single `SELECT` statement and in practice returns rows only for `SELECT *`; the kernel silently returns empty for partial projections and never executes non-SELECT statements. Both search endpoints have no `notebook` field (the CLI maps `--notebook` to the kernel `paths` filter), and the full-text endpoint's `method=4` does not actually run a semantic search.
+- `embedding set` provider flags are `--api-base-url` / `--api-timeout`. The root-level `--base-url` / `--timeout` configure the CLI's kernel connection and must be passed before the subcommand; a provider URL passed as `--base-url` makes every API call target the embedding server instead of the kernel.
 
 ## AV (Attribute View) rendering
 

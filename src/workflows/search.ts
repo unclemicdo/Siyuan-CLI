@@ -6,6 +6,11 @@ export interface SearchWorkflowInput {
   types?: Record<string, boolean>;
   groupByDoc?: boolean;
   pageSize: number;
+  // Time budget for the semantic engine. The kernel's embedding HTTP client
+  // waits up to the configured embedding timeout (default 30s) when the
+  // provider is unreachable, which would stall the whole workflow; racing a
+  // budget here degrades to keyword-only results instead.
+  semanticTimeoutMs?: number;
 }
 
 export interface SearchWorkflowApi {
@@ -26,6 +31,8 @@ export interface SearchWorkflowApi {
     pageSize: number;
   }) => Promise<unknown>;
 }
+
+const DEFAULT_SEMANTIC_TIMEOUT_MS = 10_000;
 
 interface EngineError {
   code: string;
@@ -79,6 +86,44 @@ function engineError(error: unknown): EngineError {
     code: "INTERNAL_ERROR",
     message: error instanceof Error ? error.message : "Unexpected error"
   };
+}
+
+function settleWithTimeout(
+  promise: Promise<unknown>,
+  timeoutMs: number,
+  timeoutCode: string
+): Promise<{ ok: true; data: unknown } | { ok: false; error: EngineError }> {
+  // Executor form: the repo tsconfig lib predates Promise.withResolvers.
+  const settled = new Promise<{
+    ok: true;
+    data: unknown;
+  } | {
+    ok: false;
+    error: EngineError;
+  }>((resolve) => {
+    const timer = setTimeout(() => {
+      resolve({
+        ok: false,
+        error: {
+          code: timeoutCode,
+          message: `semantic engine exceeded the ${
+            Math.round(timeoutMs / 100) / 10
+          }s time budget; degraded to keyword results`
+        }
+      });
+    }, timeoutMs);
+    promise.then(
+      (data) => {
+        clearTimeout(timer);
+        resolve({ ok: true, data });
+      },
+      (error) => {
+        clearTimeout(timer);
+        resolve({ ok: false, error: engineError(error) });
+      }
+    );
+  });
+  return settled;
 }
 
 async function settle(
@@ -269,16 +314,19 @@ export async function searchWorkflow(
   counts: ReturnType<typeof countSources>;
   results: MergedResult[];
 }> {
+  const semanticBudget = input.semanticTimeoutMs ?? DEFAULT_SEMANTIC_TIMEOUT_MS;
   const [stat, semantic, keyword] = await Promise.all([
     settle(api.getEmbeddingStat()),
-    settle(
+    settleWithTimeout(
       api.semanticSearchBlock({
         query: input.query,
         notebook: input.notebook,
         types: input.types,
         page: 1,
         pageSize: input.pageSize
-      })
+      }),
+      semanticBudget,
+      "SEMANTIC_ENGINE_TIMEOUT"
     ),
     settle(
       api.fullTextSearchBlock({

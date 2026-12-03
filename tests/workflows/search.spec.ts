@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCli } from "../../src/cli.js";
 import { SiyuanCliError } from "../../src/core/errors.js";
 import type { WorkflowApi } from "../../src/commands/workflow.js";
-
+import { searchWorkflow } from "../../src/workflows/search.js";
 afterEach(() => {
   vi.restoreAllMocks();
   process.exitCode = 0;
@@ -203,6 +203,60 @@ describe("workflow search", () => {
       "s1",
       "k1"
     ]);
+  });
+
+  it("degrades to keyword results when the semantic engine exceeds its time budget", async () => {
+    const api = {
+      getEmbeddingStat: async () => statOver(),
+      semanticSearchBlock: () => new Promise<never>(() => {}),
+      fullTextSearchBlock: async () => ({
+        blocks: [block("k1")],
+        matchedBlockCount: 1
+      })
+    };
+
+    const result = await searchWorkflow(api, {
+      query: "会议记录",
+      pageSize: 10,
+      semanticTimeoutMs: 30
+    });
+
+    expect(result.engines.semantic.ok).toBe(false);
+    expect(result.engines.semantic.error?.code).toBe("SEMANTIC_ENGINE_TIMEOUT");
+    expect(result.engines.keyword.ok).toBe(true);
+    expect(result.counts).toEqual({
+      merged: 1,
+      both: 0,
+      semanticOnly: 0,
+      keywordOnly: 1
+    });
+    expect(result.results.every((r) => r.source === "keyword")).toBe(true);
+  });
+
+  it("rejects a non-positive semantic time budget", async () => {
+    const write = vi.fn(() => true);
+    const semanticSearchBlock = vi.fn(async () => ({ blocks: [] }));
+    const api = workflowApiOver({ semanticSearchBlock });
+    const cli = createCli({ workflowApi: api, write });
+    cli.exitOverride();
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "workflow",
+      "search",
+      "--query",
+      "x",
+      "--semantic-timeout",
+      "0",
+      "--json"
+    ]);
+
+    expect(process.exitCode).toBe(1);
+    expect(semanticSearchBlock).not.toHaveBeenCalled();
+    const payload = parseWritten(write) as { error: { code: string; message: string } };
+    expect(payload.error.code).toBe("VALIDATION_INVALID_OPTION");
+    expect(payload.error.message).toContain("--semantic-timeout");
   });
 
   it("maps notebook and types filters into both engines without kernel groupBy", async () => {

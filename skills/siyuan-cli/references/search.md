@@ -26,7 +26,7 @@ Do not use raw `/api/search/*` HTTP or official SiYuan MCP for these. Use `sy se
 
 - `--query <text>`: required, must be non-empty
 - `--notebook <id>`: optional notebook filter (both engines)
-- `--types <csv>`: optional block types, e.g. `document,heading`
+- `--semantic-timeout <seconds>`: semantic engine time budget, default `10`. On timeout the engine degrades to `ok:false` with error code `SEMANTIC_ENGINE_TIMEOUT` and keyword results still return — the kernel's own embedding timeout defaults to 30s, which would otherwise stall the whole call.
 - `--group-by doc`: group results by root document — the CLI groups flat engine results client-side into `{rootID, box, hPath, source, children[]}` per doc (kernel grouping is inconsistent across engines, so it is never relied upon).
 - `--page-size <n>`: per-engine page size, default `10`
 
