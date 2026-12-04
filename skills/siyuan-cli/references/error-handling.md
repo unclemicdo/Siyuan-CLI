@@ -1,103 +1,28 @@
-# Error Handling
+# Recovery by observed signal
 
-## Diagnose in this order
+Inspect `error.code` and `error.details` first. Choose the relevant row; there is no mandatory configuration → connectivity → query diagnostic ladder. Retry only after a justified change. A successful empty search differs from an engine failure or truncated context.
 
-1. Configuration
-2. Connectivity
-3. Command semantics
-4. Query safety or user input
+| Signal | Next action |
+| --- | --- |
+| `CONFIG_MISSING_TOKEN`, `CONFIG_INVALID_*` | Check the existing profile/environment configuration. Tokens belong in configuration, not a guessed `--token` flag. Test `system version` once after correction. |
+| `API_NETWORK_ERROR` | Check reachability and configured kernel target/timeout. Repeating alternate queries cannot repair a refused connection. |
+| `API_RESPONSE_ERROR` | Inspect endpoint and `response_code`; distinguish invalid input, permissions, and kernel compatibility. Do not assume every API error is a network failure. |
+| `API_INVALID_RESPONSE` | Treat the result as unavailable, not zero hits. Check target/version and response contract. |
+| `SQL_UNSAFE` | Use read-only `SELECT`; never route SQL writes through another command to bypass rejection. |
+| `VALIDATION_INVALID_OPTION`, unknown option/command | Inspect the specific `--help`; check spelling and linked-build freshness. |
+| `VALIDATION_MISSING_INPUT`, `VALIDATION_CONFLICTING_OPTIONS`, `VALIDATION_INVALID_JSON` | Supply stdin/file content, remove conflicting inputs, or correct JSON. |
+| `VALIDATION_FILE_READ_FAILED` | Check whether the named file exists and is readable by the CLI. If a generated `/tmp`/`$TMPDIR` file is invisible, recreate it at a verified current-directory absolute path or use stdin. Do not presume every file error is sandboxing. |
+| `VALIDATION_FILE_DELETE_FAILED` | The write may already have succeeded. Verify the target before retrying; repeating an append may duplicate content. Clean only the intended disposable file. |
+| `VALIDATION_MISSING_OPTION`, `VALIDATION_UNSUPPORTED_OPTION` | Supply the required supported flag; `--force` does not grant authorization. Sprig rendering rejects `--var` / `--vars`. |
+| `EMBEDDING_TEST_FAILED`, `EMBEDDING_CONFIG_INVALID` | Use [embedding.md](embedding.md) for provider/key/index-specific diagnosis; do not change configuration automatically. |
+| `SEARCH_ALL_ENGINES_FAILED` | Inspect `error.details.engines`. Both failed; this is not “no information exists.” |
+| Search `status: degraded` or an engine timeout | Continue with usable results; retry/diagnose the missing engine only if needed for the question. |
+| `SEARCH_STAT_TIMEOUT` or unknown `confidence` | Results can still be used; do not claim known index coverage. |
+| `READ_CONTEXT_ALL_FAILED` | Inspect per-target `error.details.errors`; correct stale ids or the underlying API problem. |
+| `READ_CONTEXT_CHANGED` | The continuation revision is stale. Restart that block at offset 0. |
+| Context `status: partial` | Inspect errors, `uncoveredIds`, omissions, and continuation. Read missing material only as needed; do not restart every successful read. |
+| `EXPORT_RESOURCES_NOT_FOUND` | The document has no referenced assets; no transport retry is needed. |
 
-## `CONFIG_*`
+For successful mutations followed by stale SQL/keyword results, call `sql flush --json` once before the dependent read. For failed multi-step/batch writes, inspect existing state and per-item results before repeating them.
 
-- `CONFIG_MISSING_TOKEN`: token is missing from environment or config profile.
-- `CONFIG_INVALID_BASE_URL`: base URL is malformed or not `http(s)`.
-- `CONFIG_INVALID_TIMEOUT`: timeout is missing, non-numeric, or non-positive.
-- `CONFIG_INVALID_FILE`: the config file exists but cannot be parsed.
-
-Action:
-
-- fix config first
-- rerun a minimal preflight command like `sy system version --json`
-- if `sy` is not installed, use `npm run dev -- system version --json` from the repository root
-
-## `API_*`
-
-- `API_NETWORK_ERROR`: target is unreachable, refused, timed out, or otherwise unavailable
-- `API_RESPONSE_ERROR`: SiYuan returned a structured failure
-- `API_INVALID_RESPONSE`: the response did not match the expected contract
-
-Action:
-
-- confirm base URL
-- confirm target health
-- retry only after configuration and service reachability are known good
-
-## `SQL_*`
-
-- `SQL_UNSAFE`: query is not read-only
-
-Action:
-
-- narrow the query to `SELECT`-only
-- do not retry mutation SQL through `sql query`
-
-## `EMBEDDING_*`
-
-- `EMBEDDING_TEST_FAILED`: `embedding test` reached the kernel, but `matched` was not true (empty key, unreachable provider, dimension mismatch, and similar). Kernel `code` may still be 0.
-- `EMBEDDING_CONFIG_INVALID`: `embedding set --enable` would leave `apiKey` empty. SiYuan treats that as unconfigured.
-
-Action:
-
-- inspect with `sy embedding get --json` (apiKey is redacted)
-- confirm the local embeddings server is up
-- pass `--api-key` when enabling, even for llama-server (dummy `local` is enough)
-
-## Search and context reads
-
-- `SEARCH_ALL_ENGINES_FAILED`: both engines failed. Inspect `error.details.engines`; this is not a successful empty result. A single surviving engine instead returns `data.status: degraded`.
-- `SEMANTIC_ENGINE_TIMEOUT` / `KEYWORD_ENGINE_TIMEOUT`: the corresponding request was cancelled at its budget. Use surviving results; retry only for a concrete evidence gap.
-- `SEARCH_STAT_TIMEOUT`: optional index statistics timed out. Results remain usable; coverage is unknown.
-- `READ_CONTEXT_ALL_FAILED`: none of the requested contexts could be read. Inspect `error.details.errors` for unavailable blocks or API failures.
-- `READ_CONTEXT_CHANGED`: a continuation revision no longer matches. Restart that block at offset 0 rather than continuing stale text.
-- A context `status: partial` carries usable evidence plus errors or explicit omissions. Follow `uncoveredIds`, `omitted.nextIds`, or block continuations as needed; do not blindly restart all reads.
-
-## `VALIDATION_*`
-
-- `unknown option`: command spelling or flags do not match the current CLI
-- `VALIDATION_MISSING_INPUT`: no `--data-file`, `--markdown-file`, `--content-file`, `--append-file`, `--template-file`, or stdin content was provided
-- `VALIDATION_CONFLICTING_OPTIONS`: mutually exclusive flags were passed together
-- `VALIDATION_INVALID_JSON`: structured JSON input such as `--attrs`, `--operations`, or `--conf` is malformed
-- `VALIDATION_FILE_READ_FAILED`: the referenced input file does not exist or cannot be read
-- `VALIDATION_FILE_DELETE_FAILED`: a requested cleanup step could not delete the temporary input file
-- `VALIDATION_INVALID_OPTION`: a flag value is syntactically valid but semantically unsupported, such as a non-absolute `template render --path`, an empty search `--query`, an invalid `--method regex` pattern, a non-SELECT `--method sql` query, or an unknown `search --types` block type
-- `VALIDATION_UNSUPPORTED_OPTION`: the command intentionally rejects a flag, such as `template render-sprig --var`
-- `VALIDATION_MISSING_OPTION`: a required safety flag such as `file remove --force` was omitted
-
-Action:
-
-- confirm the command and subcommand name first
-- confirm flags against the current repository command implementation
-- if global `sy ...` is unavailable, retry through `npm run dev -- ...` only from the repository root
-- if the task uses structured input files, check that the path exists and that the file was meant to be ephemeral before retrying cleanup
-- in sandboxed agent environments, treat `VALIDATION_FILE_READ_FAILED` on `/tmp` or `$TMPDIR` inputs as a path-visibility problem first; rewrite the file under the current working directory, switch to an absolute path, and retry there
-
-## Command-specific traps
-
-- `template render` failing with a message like "must be an absolute workspace path" means the agent passed an hpath or relative path. Retry with a real filesystem absolute `.sy` path inside the workspace.
-- `template render` rejecting `--mode` means the value was not `preview` or `editorInsert`, or `--preview` conflicted with a non-preview mode.
-- `template render-sprig` failing on `--var` or `--vars` is expected. Remove those flags instead of retrying.
-- `sql query` returning empty/stale rows immediately after a write is often an index lag issue, not a missing document. Run `sql flush --json`, then retry the query once.
-- repeated `VALIDATION_FILE_READ_FAILED` on generated multiline input files usually means the agent kept retrying the same unreachable temp path pattern. Stop retrying `/tmp` or `$TMPDIR` variants and move the file into the current working directory instead.
-- `export resources` failing on a document that has no asset refs is not a transport error. Check whether the source document actually contains asset links.
-- `file.get`, `file.list`, or `file.remove` failures on scope usually mean the agent used a non-managed scope. Allowed scopes are `cache`, `export`, and `report`. Managed files live under `~/.cache/sy-cli/...`, not the SiYuan workspace `data/` tree.
-- `av filter-sort` requires `--block-id` as well as `--id`; omitting it is a validation/API contract error, not a connectivity problem.
-- `av search` takes `--keyword` for global database discovery. Row filtering inside one AV uses `av render --query`.
-- `av set-cell` failures often come from a mismatched `key-id`, `item-id`, or wrong `--value-type` for the destination column.
-- `ref backlinks` must not use the removed `--before-len` flag; use `--sort` / `--mention-sort` when sort control is needed.
-- `npm run dev -- ...` failures from outside the repo usually mean the agent used the repo-local fallback from the wrong working directory.
-
-## When to stop and ask the user
-
-- when the target path or notebook is ambiguous
-- when the user intent could imply destructive mutation
-- when repeated API failures suggest the target instance itself is unhealthy
+Specialized command contracts live with their task: [search](search.md), [AV](av-rendering.md), [templates/files](recipes.md), [tags/refs/graphs](knowledge-management.md). Ask for user input when a target or required authorization is unresolved, or when service recovery requires their action; a failure alone is not a reason to ask before continuing independent work.

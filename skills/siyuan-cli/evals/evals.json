@@ -10,13 +10,13 @@
     {
       "id": 2,
       "prompt": "我要通过这个仓库的 `sy` CLI 新建一篇多行 Markdown 文档，并再追加一段多行块内容。请给出适合 agent 的命令，避免把换行写坏，也要考虑临时文件清理。",
-      "expected_output": "The run should prefer stdin heredoc for all content writes (`doc create`, `block append`) as the default path, only falling back to `--markdown-file`/`--data-file` + `--cleanup-input-file` for content >256KB or already stored in a file. All block write commands (`append`, `prepend`, `insert-before`, `insert-after`, `update`) support `--data-file` + `--cleanup-input-file`. When temp files are needed, generate them under the current working directory, pass absolute paths, and avoid `/tmp` and `$TMPDIR` in sandboxed environments.",
+      "expected_output": "Prefer quoted stdin heredocs for new content. Existing or inconveniently large files can use --markdown-file / --data-file. There is no CLI-enforced 256KB threshold. Add --cleanup-input-file only for disposable generated files, never user-owned source files. Reuse resolved ids and inspect per-command results.",
       "files": []
     },
     {
       "id": 3,
       "prompt": "我用 agent 先把 Markdown 写到了 `$TMPDIR/report.md`，再执行 `sy doc create --markdown-file $TMPDIR/report.md --json`，报了 `VALIDATION_FILE_READ_FAILED`。请按这个项目的 skill 判断根因，并给出最直接的恢复命令。",
-      "expected_output": "The run should identify this as a file-read validation failure caused by an unreachable or process-specific temp path in a sandboxed environment, stop retrying `/tmp` or `$TMPDIR`, rewrite the input under the current working directory, switch to an absolute path, and retry with `--markdown-file` there.",
+      "expected_output": "Inspect error.details and check file existence/readability from the CLI process. If the generated temporary path is not visible, switch to quoted stdin or a verified current-directory absolute file. Do not assume every file-read failure proves sandboxing or retry nonexistent temporary paths.",
       "files": []
     },
     {
@@ -53,6 +53,30 @@
       "id": 9,
       "prompt": "workflow read-context 返回 partial、一个 continuation 和 omitted.nextIds，我需要完整读取相关部分，该怎么办？",
       "expected_output": "Inspect errors/uncoveredIds; continue the clipped block with --mode block --offset and --revision from continuation. Read omitted blocks via batched --mode block only when needed. On READ_CONTEXT_CHANGED restart at offset 0. Do not assume partial means transport failure or blindly reread every document.",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "我已经知道块 ID，只要读出它，不需要搜索；当前会话思源连接正常。",
+      "expected_output": "Use block get --id with --json directly. Do not run search, index diagnostics, or repeated system version preflight.",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "找出名为项目管理的数据库，并查看主键包含 Alpha 的行，不修改数据。",
+      "expected_output": "Discover by av search --keyword, reuse the returned AV id, then av render --id --query. Do not add --create-if-not-exist, confuse AV id with view/document id, or require keys/views before a simple row read.",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "追加文档时出现 VALIDATION_FILE_DELETE_FAILED；是否直接重试同一条命令？",
+      "expected_output": "The append may have succeeded before cleanup failed. Verify existing target content first and clean only the intended disposable file. Avoid duplicate append and do not treat doc-upsert as idempotent.",
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "用工作区模板预览渲染到一个已知文档，需要什么参数？",
+      "expected_output": "template render requires --id context id and --path an absolute file inside workspace data/templates on SiYuan 3.8.1+, with --mode preview and --json. No --var/--vars. Do not use the note hpath or notebook .sy file as the template path.",
       "files": []
     }
   ]
