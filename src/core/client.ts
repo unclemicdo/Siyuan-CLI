@@ -65,8 +65,8 @@ export class SiyuanClient {
     return this.post("/api/filetree/getHPathByPath", payload);
   }
 
-  async getHPathByID(id: string): Promise<unknown> {
-    return this.post("/api/filetree/getHPathByID", { id });
+  async getHPathByID(id: string, signal?: AbortSignal): Promise<unknown> {
+    return this.post("/api/filetree/getHPathByID", { id }, signal ? { signal } : undefined);
   }
 
   async exportMarkdown(id: string): Promise<unknown> {
@@ -82,6 +82,14 @@ export class SiyuanClient {
 
   async getBlockKramdown(id: string): Promise<unknown> {
     return this.post("/api/block/getBlockKramdown", { id });
+  }
+
+  async getBlockKramdowns(ids: string[], signal?: AbortSignal): Promise<unknown> {
+    return this.post("/api/block/getBlockKramdowns", { ids }, signal ? { signal } : undefined);
+  }
+
+  async getBlockBreadcrumb(id: string, signal?: AbortSignal): Promise<unknown> {
+    return this.post("/api/block/getBlockBreadcrumb", { id }, signal ? { signal } : undefined);
   }
 
   async getBlockInfo(id: string): Promise<unknown> {
@@ -122,8 +130,8 @@ export class SiyuanClient {
     return this.post("/api/block/updateBlock", payload);
   }
 
-  async getChildBlocks(id: string): Promise<unknown> {
-    return this.post("/api/block/getChildBlocks", { id });
+  async getChildBlocks(id: string, signal?: AbortSignal): Promise<unknown> {
+    return this.post("/api/block/getChildBlocks", { id }, signal ? { signal } : undefined);
   }
 
   async deleteBlock(id: string): Promise<unknown> {
@@ -463,8 +471,8 @@ export class SiyuanClient {
     return this.post("/api/ai/testEmbeddingModel", {});
   }
 
-  async getEmbeddingStat(): Promise<unknown> {
-    return this.post("/api/ai/embeddingStat", {});
+  async getEmbeddingStat(signal?: AbortSignal): Promise<unknown> {
+    return this.post("/api/ai/embeddingStat", {}, signal ? { signal } : undefined);
   }
 
   async reindexEmbedding(): Promise<unknown> {
@@ -485,6 +493,7 @@ export class SiyuanClient {
     searchHPath?: boolean;
     page: number;
     pageSize: number;
+    signal?: AbortSignal;
   }): Promise<unknown> {
     // SearchBlockRequest has no `notebook` field; the kernel derives its box
     // filter from the first segment of each `paths` entry.
@@ -509,7 +518,7 @@ export class SiyuanClient {
     if (payload.searchHPath !== undefined) {
       body.searchHPath = payload.searchHPath;
     }
-    return this.post("/api/search/fullTextSearchBlock", body);
+    return this.post("/api/search/fullTextSearchBlock", body, payload.signal ? { signal: payload.signal } : undefined);
   }
 
   async semanticSearchBlock(payload: {
@@ -519,6 +528,7 @@ export class SiyuanClient {
     groupBy?: number;
     page: number;
     pageSize: number;
+    signal?: AbortSignal;
   }): Promise<unknown> {
     // Same kernel rule as fullTextSearchBlock: the box filter comes from
     // `paths[0]`, not from a `notebook` field.
@@ -536,7 +546,7 @@ export class SiyuanClient {
     if (payload.groupBy !== undefined) {
       body.groupBy = payload.groupBy;
     }
-    return this.post("/api/search/semanticSearchBlock", body);
+    return this.post("/api/search/semanticSearchBlock", body, payload.signal ? { signal: payload.signal } : undefined);
   }
 
   async querySql(stmt: string): Promise<unknown> {
@@ -546,7 +556,7 @@ export class SiyuanClient {
   async post<T>(
     endpoint: string,
     body: unknown,
-    config?: { headers?: Record<string, string | undefined> }
+    config?: { headers?: Record<string, string | undefined>; signal?: AbortSignal }
   ): Promise<T> {
     try {
       const response = config

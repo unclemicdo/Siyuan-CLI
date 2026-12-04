@@ -293,8 +293,8 @@ describe("bootstrap", () => {
     };
 
     expect(evals.skill_name).toBe("siyuan-cli");
-    expect(evals.evals).toHaveLength(7);
-    expect(evals.evals.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(evals.evals).toHaveLength(9);
+    expect(evals.evals.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(evals.evals[0]?.prompt).toContain("/Projects/Alpha");
     expect(evals.evals[0]?.expected_output).toContain("doc resolve-path");
     expect(evals.evals[1]?.expected_output).toContain("stdin heredoc for all content writes");

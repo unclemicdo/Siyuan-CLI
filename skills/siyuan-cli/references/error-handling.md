@@ -52,6 +52,15 @@ Action:
 - confirm the local embeddings server is up
 - pass `--api-key` when enabling, even for llama-server (dummy `local` is enough)
 
+## Search and context reads
+
+- `SEARCH_ALL_ENGINES_FAILED`: both engines failed. Inspect `error.details.engines`; this is not a successful empty result. A single surviving engine instead returns `data.status: degraded`.
+- `SEMANTIC_ENGINE_TIMEOUT` / `KEYWORD_ENGINE_TIMEOUT`: the corresponding request was cancelled at its budget. Use surviving results; retry only for a concrete evidence gap.
+- `SEARCH_STAT_TIMEOUT`: optional index statistics timed out. Results remain usable; coverage is unknown.
+- `READ_CONTEXT_ALL_FAILED`: none of the requested contexts could be read. Inspect `error.details.errors` for unavailable blocks or API failures.
+- `READ_CONTEXT_CHANGED`: a continuation revision no longer matches. Restart that block at offset 0 rather than continuing stale text.
+- A context `status: partial` carries usable evidence plus errors or explicit omissions. Follow `uncoveredIds`, `omitted.nextIds`, or block continuations as needed; do not blindly restart all reads.
+
 ## `VALIDATION_*`
 
 - `unknown option`: command spelling or flags do not match the current CLI

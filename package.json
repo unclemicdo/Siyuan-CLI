@@ -17,10 +17,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/index.ts",
-    "prepublishOnly": "npm run build",
     "skill:install": "node scripts/install-skill.mjs",
     "test": "vitest run",
-    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "prepare": "npm run build",
+    "verify": "npm test && npm run build"
   },
   "dependencies": {
     "axios": "^1.17.0",

@@ -1,4 +1,5 @@
 import { SiyuanCliError } from "../core/errors.js";
+import { BLOCK_TYPES } from "../utils/search-args.js";
 
 export interface SearchWorkflowInput {
   query: string;
@@ -11,24 +12,34 @@ export interface SearchWorkflowInput {
   // provider is unreachable, which would stall the whole workflow; racing a
   // budget here degrades to keyword-only results instead.
   semanticTimeoutMs?: number;
+  statTimeoutMs?: number;
+  keywordTimeoutMs?: number;
+  // Prefix expansion re-fuses candidates; rankings can change between pages.
+  page?: number;
 }
 
 export interface SearchWorkflowApi {
-  getEmbeddingStat: () => Promise<unknown>;
+  getEmbeddingStat: (signal?: AbortSignal) => Promise<unknown>;
   semanticSearchBlock: (input: {
     query: string;
     notebook?: string;
     types?: Record<string, boolean>;
+    groupBy?: number;
     page: number;
     pageSize: number;
+    signal?: AbortSignal;
   }) => Promise<unknown>;
   fullTextSearchBlock: (input: {
     query: string;
     method: number;
     notebook?: string;
     types?: Record<string, boolean>;
+    groupBy?: number;
+    orderBy?: number;
+    searchHPath?: boolean;
     page: number;
     pageSize: number;
+    signal?: AbortSignal;
   }) => Promise<unknown>;
 }
 
@@ -88,52 +99,42 @@ function engineError(error: unknown): EngineError {
   };
 }
 
-function settleWithTimeout(
-  promise: Promise<unknown>,
+type Settled = { ok: true; data: unknown } | { ok: false; error: EngineError };
+
+async function settleWithTimeout(
+  action: (signal: AbortSignal) => Promise<unknown>,
   timeoutMs: number,
   timeoutCode: string
-): Promise<{ ok: true; data: unknown } | { ok: false; error: EngineError }> {
-  // Executor form: the repo tsconfig lib predates Promise.withResolvers.
-  const settled = new Promise<{
-    ok: true;
-    data: unknown;
-  } | {
-    ok: false;
-    error: EngineError;
-  }>((resolve) => {
-    const timer = setTimeout(() => {
-      resolve({
-        ok: false,
-        error: {
-          code: timeoutCode,
-          message: `semantic engine exceeded the ${
-            Math.round(timeoutMs / 100) / 10
-          }s time budget; degraded to keyword results`
-        }
-      });
-    }, timeoutMs);
-    promise.then(
-      (data) => {
-        clearTimeout(timer);
-        resolve({ ok: true, data });
-      },
-      (error) => {
-        clearTimeout(timer);
-        resolve({ ok: false, error: engineError(error) });
-      }
-    );
-  });
-  return settled;
+): Promise<Settled> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => action(controller.signal)).then(
+        (data): Settled => ({ ok: true, data }),
+        (error): Settled => ({ ok: false, error: engineError(error) })
+      ),
+      new Promise<Settled>((resolve) => {
+        timer = setTimeout(() => {
+          resolve({ ok: false, error: { code: timeoutCode,
+            message: `request exceeded the ${timeoutMs}ms time budget` } });
+          controller.abort();
+        }, timeoutMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-async function settle(
-  promise: Promise<unknown>
-): Promise<{ ok: true; data: unknown } | { ok: false; error: EngineError }> {
-  try {
-    return { ok: true, data: await promise };
-  } catch (error) {
-    return { ok: false, error: engineError(error) };
+function validateSearchResult(result: Settled): Settled {
+  if (!result.ok) return result;
+  const blocks = asRecord(result.data).blocks;
+  if (!Array.isArray(blocks) || blocks.some((b) =>
+    !b || typeof b !== "object" || typeof b.id !== "string" || !b.id)) {
+    return { ok: false, error: { code: "API_INVALID_RESPONSE", message: "search response must contain blocks with ids" } };
   }
+  return result;
 }
 
 function stringField(block: Record<string, unknown>, key: string): string {
@@ -179,28 +180,27 @@ function projectBlock(
   };
 }
 
-function confidenceFrom(stat: Record<string, unknown>): {
-  indexComplete: boolean;
-  indexed: number | null;
-  total: number | null;
-  pending: number | null;
-  failed: number | null;
-  enabled: boolean;
-} {
-  const enabled = stat.enabled === true;
-  const pending = numberField(stat, "pending");
-  const failed = numberField(stat, "failed");
-  return {
-    indexComplete:
-      enabled &&
-      (pending === null || pending === 0) &&
-      (failed === null || failed === 0),
-    indexed: numberField(stat, "indexed"),
-    total: numberField(stat, "total"),
-    pending,
-    failed,
-    enabled
+function confidenceFrom(stat: Record<string, unknown>) {
+  const count = (key: string) => {
+    const n = numberField(stat, key);
+    return n !== null && Number.isSafeInteger(n) && n >= 0 ? n : null;
   };
+  const enabled = typeof stat.enabled === "boolean" ? stat.enabled : null;
+  const pending = count("pending");
+  const failed = count("failed");
+  const indexed = count("indexed");
+  const total = count("total");
+  const ignoredByLen = count("ignoredByLen");
+  const ignoredByConfig = count("ignoredByConfig");
+  const accounted = indexed === null ? null : indexed + (ignoredByLen ?? 0) + (ignoredByConfig ?? 0);
+  let indexComplete: boolean | null = null;
+  if (enabled === false || (pending !== null && pending > 0) || (failed !== null && failed > 0)) {
+    indexComplete = false;
+  } else if (enabled === true && pending === 0 && failed === 0 &&
+    accounted !== null && total !== null && accounted === total) {
+    indexComplete = true;
+  }
+  return { indexComplete, indexed, total, pending, failed, enabled, ignoredByLen, ignoredByConfig };
 }
 
 const SOURCE_RANK: Record<Source, number> = { both: 0, semantic: 1, keyword: 2 };
@@ -383,71 +383,58 @@ function countSources(results: MergedResult[]): {
   };
 }
 
-export async function searchWorkflow(
-  api: SearchWorkflowApi,
-  input: SearchWorkflowInput
-): Promise<{
-  query: string;
-  engines: { semantic: EngineOutcome; keyword: EngineOutcome };
-  confidence: {
-    indexComplete: boolean;
-    indexed: number | null;
-    total: number | null;
-    pending: number | null;
-    failed: number | null;
-    enabled: boolean;
-  } | null;
-  counts: ReturnType<typeof countSources>;
-  results: MergedResult[];
-}> {
-  const semanticBudget = input.semanticTimeoutMs ?? DEFAULT_SEMANTIC_TIMEOUT_MS;
-  const fetchSize = Math.max(input.pageSize, FUSION_FETCH_MIN);
-  const [stat, semantic, keyword] = await Promise.all([
-    settle(api.getEmbeddingStat()),
-    settleWithTimeout(
-      api.semanticSearchBlock({
-        query: input.query,
-        notebook: input.notebook,
-        types: input.types,
-        page: 1,
-        pageSize: fetchSize
-      }),
-      semanticBudget,
-      "SEMANTIC_ENGINE_TIMEOUT"
-    ),
-    settle(
-      api.fullTextSearchBlock({
-        query: input.query,
-        method: 0,
-        notebook: input.notebook,
-        types: input.types,
-        page: 1,
-        pageSize: fetchSize
-      })
-    )
+export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkflowInput) {
+  const page = input.page ?? 1;
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(input.pageSize) ||
+      input.pageSize < 1 || input.pageSize > 200 || input.pageSize * page > 5000) {
+    throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--page-size must be 1-200 and page * page-size must not exceed 5000");
+  }
+  for (const budget of [input.semanticTimeoutMs, input.keywordTimeoutMs, input.statTimeoutMs]) {
+    if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 1 || budget > 300_000)) {
+      throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "Search time budgets must be 1-300000ms (--semantic-timeout: 1-300 seconds)");
+    }
+  }
+  const fetchSize = Math.max(input.pageSize * page, FUSION_FETCH_MIN);
+  // Do not inherit a user's UI type/grouping/sort preferences in an agent workflow.
+  const types = input.types ?? Object.fromEntries(BLOCK_TYPES.map((type) => [type, true]));
+  const [stat, semanticRaw, keywordRaw] = await Promise.all([
+    settleWithTimeout((signal) => api.getEmbeddingStat(signal), input.statTimeoutMs ?? 1000, "SEARCH_STAT_TIMEOUT"),
+    settleWithTimeout((signal) => api.semanticSearchBlock({
+      query: input.query, notebook: input.notebook, types, groupBy: 0,
+      page: 1, pageSize: fetchSize, signal
+    }), input.semanticTimeoutMs ?? DEFAULT_SEMANTIC_TIMEOUT_MS, "SEMANTIC_ENGINE_TIMEOUT"),
+    settleWithTimeout((signal) => api.fullTextSearchBlock({
+      query: input.query, method: 0, notebook: input.notebook, types, groupBy: 0, orderBy: 0, searchHPath: true,
+      page: 1, pageSize: fetchSize, signal
+    }), input.keywordTimeoutMs ?? 10_000, "KEYWORD_ENGINE_TIMEOUT")
   ]);
-
-  const semanticBlocks = semantic.ok
-    ? asRecords(asRecord(semantic.data).blocks)
-    : [];
-  const keywordBlocks = keyword.ok
-    ? asRecords(asRecord(keyword.data).blocks)
-    : [];
-
+  const semantic = validateSearchResult(semanticRaw);
+  const keyword = validateSearchResult(keywordRaw);
+  const semanticBlocks = semantic.ok ? asRecords(asRecord(semantic.data).blocks) : [];
+  const keywordBlocks = keyword.ok ? asRecords(asRecord(keyword.data).blocks) : [];
+  const engines = { semantic: toOutcome(semantic, semanticBlocks), keyword: toOutcome(keyword, keywordBlocks) };
+  if (!semantic.ok && !keyword.ok) {
+    throw new SiyuanCliError("SEARCH_ALL_ENGINES_FAILED", "Both search engines failed; this is not an empty search result", {
+      engines: { semantic: { ...engines.semantic, error: semantic.error ? { ...semantic.error } : null },
+        keyword: { ...engines.keyword, error: keyword.error ? { ...keyword.error } : null } }
+    });
+  }
   const merged = mergeBlocks(semanticBlocks, keywordBlocks);
   const fused = input.groupByDoc === true ? groupByDocument(merged) : merged;
-  const results = fused
-    .slice(0, input.pageSize)
-    .map((result) => toPlainResult(result));
-
+  const start = (page - 1) * input.pageSize;
+  const results = fused.slice(start, start + input.pageSize).map(toPlainResult);
+  const more = fused.length > start + input.pageSize ||
+    Object.values(engines).some((engine) => engine.ok && engine.matchedBlockCount !== null && engine.matchedBlockCount > engine.count);
   return {
     query: input.query,
-    engines: {
-      semantic: toOutcome(semantic, semanticBlocks),
-      keyword: toOutcome(keyword, keywordBlocks)
-    },
+    status: semantic.ok && keyword.ok ? "complete" : "degraded",
+    engines,
     confidence: stat.ok ? confidenceFrom(asRecord(stat.data)) : null,
+    warnings: stat.ok ? [] : [stat.error],
     counts: countSources(results),
+    pagination: { page, pageSize: input.pageSize, candidateCount: fused.length,
+      truncated: more, nextPage: more && results.length > 0 ? page + 1 : null,
+      scope: "candidate-window", orderingStable: false },
     results
   };
 }

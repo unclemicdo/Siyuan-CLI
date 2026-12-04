@@ -13,7 +13,7 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - Prefer `--json` unless the user explicitly wants human-formatted output.
 - Validate configuration early when the task depends on a live SiYuan target.
 - Prefer the shortest reliable command path.
-- If global `sy ...` is installed and available, prefer using it directly.
+- If global `sy ...` is installed and available, prefer using it directly. For a linked development checkout, run `npm run build` after source changes; skill symlinks update immediately but `sy` executes `dist`, so stale builds can expose different flags and behavior.
 - If global `sy ...` is not available, fall back to `npm run dev -- ...` only when the current working directory is this repository root.
 - Prefer workflow commands when they remove orchestration without hiding important behavior.
 - Prefer stdin heredoc (`<<'EOF'`) for all content writes — it avoids shell escaping, has no ARG_MAX limit, and requires a single tool call. All write commands (`doc create`, `block append/prepend/insert-before/insert-after/update`, `workflow doc-upsert`, `file put-*`, `template render-sprig`) support stdin input.
@@ -30,7 +30,7 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 
 ## Fast Routing
 
-- Preflight live connectivity with `system version --json`.
+- Preflight live connectivity with `system version --json` when connectivity is uncertain; avoid repeating it for every query in a healthy session.
 - Use `workflow doc-upsert` for path-based create-or-append writes.
 - Use `doc create` with stdin heredoc when creating a new document with Markdown content. Fall back to `--markdown-file` only for content >256KB or already stored in a file.
 - Use `block append`, `block update`, `block prepend`, `block insert-before`, or `block insert-after` with stdin heredoc when the target id is already known.
@@ -48,7 +48,7 @@ Use this skill when the user wants work done through this repository's `sy` CLI 
 - Use `av filter-sort --id <av-id> --block-id <block-id>` for saved filter/sort rules; `--block-id` is required by the official API.
 - Use `ref backlinks` against `/api/ref/getBacklink2` (the legacy `/api/ref/getBacklink` route is gone). Prefer `--sort` / `--mention-sort` over the removed `--before-len`.
 - Use `embedding test`, `embedding stat`, and `embedding search --query` for the workspace embedding model. Use `embedding get` to inspect config; it redacts `apiKey`.
-- Use `workflow search --query` as the default information-finding entry: it runs semantic and keyword engines in parallel, merges results with source attribution, and reports embedding index confidence. Use `search block --method keyword|query|sql|regex` only when a specific non-semantic mode is explicitly required.
+- For known ids/paths, read or resolve directly; use title search for known titles and SQL/AV for structured questions. Use `workflow search --query` as the default topic-finding entry: it runs semantic and keyword engines in parallel, merges results with source attribution, and reports embedding index confidence. Use `search block --method keyword|query|sql|regex` for explicit matching and structured filters. Batch selected hits through `workflow read-context --ids <csv> --json` to get section/sibling context with sources and truncation signals. For composite questions, cover the required facts, read evidence, and search again only for concrete gaps; see `references/search.md`.
 
 ## High-Risk Gotchas
 

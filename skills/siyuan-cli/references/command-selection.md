@@ -8,7 +8,7 @@
 
 ## Preflight
 
-- Verify connectivity with `sy system version --json` when `sy` is available.
+- When connectivity is uncertain, verify it with `sy system version --json` when `sy` is available.
 - Otherwise run `npm run dev -- system version --json` from the repository root.
 - If the task depends on existing content and the user only provides a readable path, resolve it before mutation.
 - If the task is about tags, backlinks, backmentions, graph views, or ref transfer, read `knowledge-management.md`.
@@ -37,7 +37,8 @@
 | Read-only analysis over note data | `sql query` | Keep queries read-only. After recent writes, prefer `sql flush` first. |
 | Tags, backlinks, graph, or ref transfer | See `knowledge-management.md` | Use the dedicated knowledge-management reference for command choice and examples. |
 | Embedding config, indexer, or semantic search | `embedding test`, `embedding search --query` | Use `sy embedding ...`, not official SiYuan MCP. `get` redacts apiKey. `set` / `reindex` / `retry` need explicit authorization. |
-| Find information (keyword, semantic, or both) | `workflow search --query` | Default search entry: parallel semantic + keyword, merged with source attribution. Escape hatch: `search block --method keyword\|query\|sql\|regex`. |
+| Find information on a topic (keyword, semantic, or both) | `workflow search --query` | Default search entry: parallel semantic + keyword, merged with source attribution. Escape hatch: `search block --method keyword\|query\|sql\|regex`. |
+| Read evidence for selected search hits | `workflow read-context --ids <csv>` | Batch section/sibling context with source ids, output budgets, and explicit omissions. See `search.md` for continuation. |
 | Produce structured report output from SQL | `workflow sql-report` | Prefer when rows need downstream summarization. |
 | Interactive exploration | `repl` | Prefer only for human-guided exploration, not normal automation. |
 

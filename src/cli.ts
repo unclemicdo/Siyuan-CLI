@@ -182,6 +182,29 @@ export function createCli(input: CliDepsInput = {}): Command {
   registerExportCommands(program, deps);
   registerSkillCommands(program, deps);
 
+  const descriptions: Record<string, string> = {
+    system: "Connectivity, kernel version, and system status",
+    notebook: "List and manage notebooks",
+    doc: "Create, resolve, export, and manage documents",
+    block: "Read or edit a known block; use workflow read-context for multiple hits",
+    attr: "Read and update block attributes",
+    sql: "Read-only SQL analysis and index flush",
+    tag: "Discover and manage tags",
+    ref: "Backlinks, mentions, and reference management",
+    graph: "Local and global knowledge graphs",
+    embedding: "Embedding configuration, index health, and semantic-only search",
+    search: "Explicit keyword/query/regex/SQL search; default retrieval: workflow search",
+    av: "Attribute View databases, rows, columns, and cells",
+    template: "Render official or Sprig templates",
+    file: "Manage files within CLI cache, export, report, and staging scopes",
+    asset: "Upload files into SiYuan assets",
+    path: "Translate document paths and block/document ids",
+    export: "Export resources referenced by a document"
+  };
+  for (const command of program.commands) {
+    if (!command.description() && descriptions[command.name()]) command.description(descriptions[command.name()]);
+  }
+
   program
     .command("repl")
     .description("Start an interactive SiYuan CLI shell")
@@ -622,6 +645,10 @@ function createDefaultExportApi(createClient: () => SiyuanClient): ExportApi {
 
 function createDefaultWorkflowApi(createClient: () => SiyuanClient): WorkflowApi {
   return {
+    getBlockBreadcrumb: (id, signal) => createClient().getBlockBreadcrumb(id, signal),
+    getChildBlocks: (id, signal) => createClient().getChildBlocks(id, signal),
+    getBlockKramdowns: (ids, signal) => createClient().getBlockKramdowns(ids, signal),
+    getHPathByID: (id, signal) => createClient().getHPathByID(id, signal),
     resolvePath: async (path: string) => resolvePathByHPath(createClient, path),
     createDoc: async (input) => {
       const result = await createClient().createDoc({
@@ -638,7 +665,7 @@ function createDefaultWorkflowApi(createClient: () => SiyuanClient): WorkflowApi
     },
     semanticSearchBlock: async (input) => createClient().semanticSearchBlock(input),
     fullTextSearchBlock: async (input) => createClient().fullTextSearchBlock(input),
-    getEmbeddingStat: async () => createClient().getEmbeddingStat()
+    getEmbeddingStat: async (signal) => createClient().getEmbeddingStat(signal)
   };
 }
 
@@ -840,6 +867,10 @@ function bindWorkflowApi(
   fallback: WorkflowApi
 ): WorkflowApi {
   return {
+    getBlockBreadcrumb: workflowApi.getBlockBreadcrumb?.bind(workflowApi) ?? fallback.getBlockBreadcrumb,
+    getChildBlocks: workflowApi.getChildBlocks?.bind(workflowApi) ?? fallback.getChildBlocks,
+    getBlockKramdowns: workflowApi.getBlockKramdowns?.bind(workflowApi) ?? fallback.getBlockKramdowns,
+    getHPathByID: workflowApi.getHPathByID?.bind(workflowApi) ?? fallback.getHPathByID,
     resolvePath: workflowApi.resolvePath?.bind(workflowApi) ?? fallback.resolvePath,
     createDoc: workflowApi.createDoc?.bind(workflowApi) ?? fallback.createDoc,
     appendBlock: workflowApi.appendBlock?.bind(workflowApi) ?? fallback.appendBlock,

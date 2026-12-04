@@ -57,6 +57,64 @@ function workflowApiOver(
 }
 
 describe("workflow search", () => {
+  it("fails the command when neither engine is available", async () => {
+    const write = vi.fn(() => true);
+    const unavailable = async () => { throw new SiyuanCliError("API_NETWORK_ERROR", "unavailable"); };
+    await createCli({ workflowApi: workflowApiOver({
+      semanticSearchBlock: unavailable, fullTextSearchBlock: unavailable
+    }), write }).parseAsync(["workflow", "search", "--query", "x", "--json"], { from: "user" });
+    expect(process.exitCode).toBe(1);
+    expect(parseWritten(write)).toMatchObject({ ok: false, error: { code: "SEARCH_ALL_ENGINES_FAILED" } });
+  });
+
+  it("does not claim completeness when index statistics are missing or inconsistent", async () => {
+    for (const stat of [{ enabled: true, indexed: 2, total: 100 },
+      statOver({ indexed: 2 }), statOver({ pending: -1 })]) {
+      const result = await searchWorkflow(workflowApiOver({ getEmbeddingStat: async () => stat }) as WorkflowApi,
+        { query: "x", pageSize: 10 });
+      expect(result.confidence?.indexComplete).not.toBe(true);
+    }
+  });
+
+  it("bounds a stalled stat call without delaying successful search", async () => {
+    const result = await searchWorkflow(workflowApiOver({
+      getEmbeddingStat: () => new Promise(() => {})
+    }) as WorkflowApi, { query: "x", pageSize: 10, statTimeoutMs: 20 });
+    expect(result.results.length).toBeGreaterThan(0);
+    expect(result.confidence).toBeNull();
+    expect(result.warnings).toContainEqual(expect.objectContaining({ code: "SEARCH_STAT_TIMEOUT" }));
+  }, 1000);
+  it("accounts for ignored blocks when judging whether indexing has finished", async () => {
+    const result = await searchWorkflow(workflowApiOver({ getEmbeddingStat: async () =>
+      statOver({ indexed: 90, ignoredByLen: 8, ignoredByConfig: 2 }) }) as WorkflowApi, { query: "x", pageSize: 10 });
+    expect(result.confidence?.indexComplete).toBe(true);
+  });
+  it("distinguishes malformed engine data from successful zero results", async () => {
+    const result = await searchWorkflow(workflowApiOver({ fullTextSearchBlock: async () => ({ unexpected: [] }) }) as WorkflowApi,
+      { query: "x", pageSize: 10 });
+    expect(result.status).toBe("degraded");
+    expect(result.engines.keyword.error?.code).toBe("API_INVALID_RESPONSE");
+    const empty = await searchWorkflow(workflowApiOver({ semanticSearchBlock: async () => ({ blocks: [] }),
+      fullTextSearchBlock: async () => ({ blocks: [] }) }) as WorkflowApi, { query: "x", pageSize: 10 });
+    expect(empty.status).toBe("complete");
+    expect(empty.results).toEqual([]);
+  });
+  it("uses explicit type defaults instead of UI preferences and exposes candidate truncation", async () => {
+    const api = workflowApiOver({});
+    const result = await searchWorkflow(api as WorkflowApi, { query: "x", pageSize: 1 });
+    expect(api.semanticSearchBlock).toHaveBeenCalledWith(expect.objectContaining({ groupBy: 0,
+      types: expect.objectContaining({ document: true, paragraph: true, heading: true }) }));
+    expect(result.pagination).toMatchObject({ truncated: true, nextPage: 2, orderingStable: false });
+  });
+  it("returns the requested fused page and rejects unbounded candidate requests", async () => {
+    const api = workflowApiOver({ semanticSearchBlock: async () => ({ blocks: [] }),
+      fullTextSearchBlock: async () => ({ blocks: [block("a"), block("b"), block("c")], matchedBlockCount: 3 }) });
+    const result = await searchWorkflow(api as WorkflowApi, { query: "x", pageSize: 1, page: 2 });
+    expect(result.results.map(b => b.id)).toEqual(["b"]);
+    await expect(searchWorkflow(api as WorkflowApi, { query: "x", pageSize: 201 })).rejects.toMatchObject({ code: "VALIDATION_INVALID_OPTION" });
+    await expect(searchWorkflow(api as WorkflowApi, { query: "x", pageSize: 200, page: 26 })).rejects.toMatchObject({ code: "VALIDATION_INVALID_OPTION" });
+    await expect(searchWorkflow(api as WorkflowApi, { query: "x", pageSize: 10, semanticTimeoutMs: 2 ** 32 })).rejects.toMatchObject({ code: "VALIDATION_INVALID_OPTION" });
+  });
   it("merges both engines, dedupes by id, and attributes sources", async () => {
     const write = vi.fn(() => true);
     const api = workflowApiOver({});
@@ -259,7 +317,7 @@ describe("workflow search", () => {
     expect(payload.error.message).toContain("--semantic-timeout");
   });
 
-  it("maps notebook and types filters into both engines without kernel groupBy", async () => {
+  it("maps filters into both engines and explicitly requests flat relevance-ranked hits", async () => {
     const write = vi.fn(() => true);
     const semanticSearchBlock = vi.fn(async () => ({ blocks: [], matchedBlockCount: 0 }));
     const fullTextSearchBlock = vi.fn(async () => ({ blocks: [], matchedBlockCount: 0 }));
@@ -284,6 +342,8 @@ describe("workflow search", () => {
     ]);
 
     expect(semanticSearchBlock).toHaveBeenCalledWith({
+      signal: expect.any(AbortSignal),
+      groupBy: 0,
       query: "会议记录",
       notebook: "nb-1",
       types: { document: true },
@@ -291,6 +351,10 @@ describe("workflow search", () => {
       pageSize: FUSION_FETCH_MIN
     });
     expect(fullTextSearchBlock).toHaveBeenCalledWith({
+      signal: expect.any(AbortSignal),
+      groupBy: 0,
+      orderBy: 0,
+      searchHPath: true,
       query: "会议记录",
       method: 0,
       notebook: "nb-1",

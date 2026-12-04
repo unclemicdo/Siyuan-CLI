@@ -310,10 +310,32 @@ token 解析优先级：
 - `workflow block-batch`
 - `workflow sql-report`
 - `workflow search`
+- `workflow read-context`
+
+## 搜索并读取证据
+
+已知 ID、路径时直接读取或解析；已知标题用标题搜索；结构化分析使用 `sql query` 或 AV 命令。主题性问题可以这样处理：
+
+```bash
+sy workflow search --query "需要了解的主题" --group-by doc --json
+sy workflow read-context --ids <命中块ID1>,<命中块ID2> --json
+```
+
+`read-context` 批量读取命中所在的标题章节，无标题时补齐相邻块；合并重叠的已选章节，保留来源 ID 和路径。默认总 Markdown 预算为 12,000 字符、每个上下文 6,000 字符。判断证据是否足够时，检查 `truncated`、`uncoveredIds`、`errors` 和 `omitted`。截断块返回 `{id, mode, offset, revision}`，可用 `--mode block --offset ... --revision ...` 续读；原文改变时会拒绝继续。`complete` 表示执行或读取范围完成，不代表答案正确或资料已穷尽。
+
+综合问题先明确需要核实的事项，再检索、批量读取原文，只针对具体缺口补搜。[搜索参考](skills/siyuan-cli/references/search.md) 说明了状态、候选分页、预算和恢复方式。
+
+开发目录通过软链接提供全局 `sy` 时，实际执行的是 `dist`；修改源码后运行 `npm run verify`，完成测试并重新构建。`npm install` / `npm link` 也会通过 `prepare` 构建。
+
+### 在真实工作区执行只读验收
+
+运行 `node scripts/acceptance-search.mjs --cases /绝对路径/cases.json --out /绝对路径/report.json`，会实际调用 CLI 检索、读取上下文，以独立的文档导出核对预期事实，并以块读取核对截断片段和续读结果。报告分别记录任务调用数、响应字节数、耗时和额外校验调用数，不打印笔记原文或凭证。含个人笔记 ID 的用例和报告应保存在 Git 忽略的 `docs/internal/` 或仓库之外。
+
+用例格式见英文 README 的 “Read-only acceptance on a real workspace”。预期事实应先从原文独立确认；该验收检查检索取证能力，不等同于 agent 回答质量评测。
 
 ## JSON 模式
 
-所有已实现命令都支持 `--json`。
+API 和 workflow 命令支持 `--json`；`skill install` 和 `repl` 是面向人的辅助入口。JSON 模式下，参数解析及未被子命令捕获的输入错误使用 `command: "cli"` 的失败结构。
 
 成功输出结构：
 

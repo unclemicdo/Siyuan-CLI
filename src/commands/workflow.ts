@@ -11,6 +11,7 @@ import {
   type BlockBatchOperation
 } from "../workflows/block-batch.js";
 import { searchWorkflow } from "../workflows/search.js";
+import { readContext, type ReadContextApi } from "../workflows/read-context.js";
 import {
   parseGroupByName,
   parsePositiveInt,
@@ -27,7 +28,7 @@ const blockBatchSchema = z.array(
   })
 );
 
-export interface WorkflowApi {
+export interface WorkflowApi extends ReadContextApi {
   resolvePath: (path: string) => Promise<{ id: string } | null>;
   createDoc: (input: {
     notebook: string;
@@ -51,6 +52,7 @@ export interface WorkflowApi {
     groupBy?: number;
     page: number;
     pageSize: number;
+    signal?: AbortSignal;
   }) => Promise<unknown>;
   fullTextSearchBlock: (input: {
     query: string;
@@ -58,10 +60,13 @@ export interface WorkflowApi {
     notebook?: string;
     types?: Record<string, boolean>;
     groupBy?: number;
+    orderBy?: number;
+    searchHPath?: boolean;
     page: number;
     pageSize: number;
+    signal?: AbortSignal;
   }) => Promise<unknown>;
-  getEmbeddingStat: () => Promise<unknown>;
+  getEmbeddingStat: (signal?: AbortSignal) => Promise<unknown>;
   query: (stmt: string) => Promise<unknown[]>;
  }
 
@@ -74,7 +79,30 @@ export function registerWorkflowCommands(
   program: Command,
   deps: WorkflowCommandDeps
 ): void {
-  const workflow = program.command("workflow");
+  const workflow = program.command("workflow").description("Task workflows: search, read context, and batch operations");
+
+  workflow.command("read-context")
+    .description("Batch-read hits with their heading section or nearby siblings; preserve sources and truncation")
+    .requiredOption("--ids <csv>", "1-20 comma-separated block ids")
+    .option("--mode <name>", "auto (section/siblings) or block", "auto")
+    .option("--max-chars <n>", "total Markdown character budget", "12000")
+    .option("--section-chars <n>", "Markdown character budget per context", "6000")
+    .option("--offset <n>", "continue a single block at a UTF-16 character offset", "0")
+    .option("--revision <hash>", "reject continuation if the block changed")
+    .option("--json")
+    .action(async (options: { ids: string; mode: string; maxChars: string; sectionChars: string;
+      offset: string; revision?: string; json?: boolean }) => {
+      await executeCommand({ command: "workflow.read-context", json: options.json, write: deps.write,
+        action: async () => {
+          if (options.mode !== "auto" && options.mode !== "block") {
+            throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--mode must be auto or block");
+          }
+          return readContext(deps.workflowApi, { ids: options.ids.split(",").map((id) => id.trim()),
+            mode: options.mode, maxChars: parsePositiveInt(options.maxChars, "--max-chars", 1),
+            sectionChars: parsePositiveInt(options.sectionChars, "--section-chars", 1),
+            offset: parsePositiveInt(options.offset, "--offset", 0), revision: options.revision });
+        } });
+    });
 
   workflow
     .command("doc-upsert")
@@ -170,12 +198,14 @@ export function registerWorkflowCommands(
 
   workflow
     .command("search")
+    .description("Default information search: parallel semantic and keyword retrieval with source attribution")
     .requiredOption("--query <text>")
     .option("--notebook <id>")
     .option("--types <csv>", "block types, e.g. document,heading")
     .option("--group-by <name>", "doc to group results by document")
     .option("--semantic-timeout <seconds>", "semantic engine time budget", "10")
-    .option("--page-size <n>", "page size per engine", "10")
+    .option("--page-size <n>", "maximum returned results", "10")
+    .option("--page <n>", "expand candidates and return this fused page (ranking can change)", "1")
     .option("--json")
     .action(
       async (options: {
@@ -185,6 +215,7 @@ export function registerWorkflowCommands(
         groupBy?: string;
         semanticTimeout: string;
         pageSize: string;
+        page: string;
         json?: boolean;
       }) => {
         await executeCommand({
@@ -202,6 +233,7 @@ export function registerWorkflowCommands(
                   "--semantic-timeout",
                   1
                 ) * 1000,
+              page: parsePositiveInt(options.page, "--page", 1),
               pageSize: parsePositiveInt(options.pageSize, "--page-size", 1)
             }),
           write: deps.write

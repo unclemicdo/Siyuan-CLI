@@ -305,10 +305,44 @@ Implemented subcommands today:
 - `workflow block-batch`
 - `workflow sql-report`
 - `workflow search`
+- `workflow read-context`
+
+## Search and read evidence
+
+Use known ids/paths directly, title search for a known title, and `sql query` / AV commands for structured analysis. For topic questions:
+
+```bash
+sy workflow search --query "your topic" --group-by doc --json
+sy workflow read-context --ids <hit-id-1>,<hit-id-2> --json
+```
+
+`read-context` batches original Markdown from the nearest heading section, or nearby siblings when no heading exists. It merges overlapping selected sections, preserves source ids/paths, and bounds Markdown output (12,000 characters total, 6,000 per context by default). Inspect `truncated`, `uncoveredIds`, `errors`, and `omitted` before treating the result as sufficient evidence. A clipped block includes `{id, mode, offset, revision}` for continuation with `--mode block --offset ... --revision ...`; a changed source is rejected. `complete` describes execution/context scope, not answer correctness or exhaustive recall.
+
+For composite questions, identify the facts needed, search focused topics, batch-read selected evidence, and search again only for specific gaps. [The search reference](skills/siyuan-cli/references/search.md) documents status, candidate pagination, budgets, and recovery.
+
+For a linked development checkout, `sy` runs `dist`; run `npm run verify` after source changes to test and rebuild it. `npm install` / `npm link` also build through `prepare`.
+
+### Read-only acceptance on a real workspace
+
+`node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /absolute/path/report.json` runs real CLI retrieval and context reads, checks expected facts against independent document exports, verifies clipped excerpts/continuation against block reads, and reports task calls, response bytes, and wall time separately from verification calls. It never prints note Markdown or credentials. Keep personal cases/reports outside version control (for example under ignored `docs/internal/`).
+
+Minimal case schema (replace the placeholder id with a document you have independently inspected):
+
+```json
+[
+  {
+    "name": "Find supporting evidence for a topic",
+    "queries": [{"text": "your topic"}],
+    "expected": [{"rootID": "<known-document-id>", "terms": ["known supporting phrase"]}]
+  }
+]
+```
+
+Use `{"text":"known title","mode":"title"}` for title lookup; multiple queries may be used for separate facets. Cases can also provide `ids` directly, or `kind: "continuation"` plus `id`, or `kind: "empty"` plus an exact keyword `query`. Expected phrases check evidence retrieval; they are not an agent answer-quality benchmark.
 
 ## JSON Mode
 
-Every implemented command supports `--json`.
+API and workflow commands support `--json`; `skill install` and `repl` are human-oriented utilities. Parser/input failures in JSON mode use a failure envelope with `command: "cli"`.
 
 Success shape:
 

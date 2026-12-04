@@ -40,7 +40,19 @@
     {
       "id": 7,
       "prompt": "我在这个思源工作区用 `sy workflow search --query \"量子计算基础入门\" --json` 搜不到任何东西，两个引擎都是 0。请按这个项目的 skill 告诉我接下来按什么顺序排查和调整查询，不要直接打 HTTP。",
-      "expected_output": "The run should follow the signals-and-recovery order from references/search.md: inspect confidence and engines for failures (embedding stat/test), drop optional --types/--notebook filters, widen the query with query-syntax OR terms or a looser regex, fall back to sql query LIKE over name/alias/content, and run sql flush after recent writes — not raw HTTP or official MCP.",
+      "expected_output": "The run should distinguish engine failures from successful zero-hit results, inspect scope/query wording/freshness, and choose one justified refinement for a specific suspected gap. OR terms, regex, or SQL are alternatives, not a mandatory ladder. After recent writes, flush first. Do not use raw HTTP or official MCP. Follow references/search.md; use sql flush before relying on freshness after recent writes.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "请比较笔记中 A、B 两个项目延期的原因和已采取措施，附原文依据。搜索命中了多个块。",
+      "expected_output": "Identify required evidence facets, use focused searches as needed, batch selected ids through workflow read-context, distinguish suggested versus completed actions and event dates versus update times, cite actual sources, and search again only for named evidence gaps. Do not treat document grouping or RRF as proof of coverage.",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "workflow read-context 返回 partial、一个 continuation 和 omitted.nextIds，我需要完整读取相关部分，该怎么办？",
+      "expected_output": "Inspect errors/uncoveredIds; continue the clipped block with --mode block --offset and --revision from continuation. Read omitted blocks via batched --mode block only when needed. On READ_CONTEXT_CHANGED restart at offset 0. Do not assume partial means transport failure or blindly reread every document.",
       "files": []
     }
   ]
