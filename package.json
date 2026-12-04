@@ -9,7 +9,8 @@
   "files": [
     "dist",
     "skills",
-    "scripts/install-skill.mjs"
+    "scripts/install-skill.mjs",
+    "CONTRIBUTING.md"
   ],
   "engines": {
     "node": ">=22.12.0"

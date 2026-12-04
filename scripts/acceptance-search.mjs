@@ -7,7 +7,7 @@ import { performance } from "node:perf_hooks";
 // User-supplied cases stay local; this runner never prints source Markdown or credentials.
 const args = process.argv.slice(2);
 if (args.includes("--help") || !args.includes("--cases")) {
-  process.stdout.write("Usage: node scripts/acceptance-search.mjs --cases <local.json> [--out <report.json>] [--bin <sy>]\nSee README for the case schema. Runs read-only CLI commands.\n");
+  process.stdout.write("Usage: node scripts/acceptance-search.mjs --cases <local.json> [--out <report.json>] [--bin <sy>]\nSee CONTRIBUTING.md for the case schema. Runs read-only CLI commands.\n");
   process.exit(args.includes("--help") ? 0 : 1);
 }
 const option = (flag) => args[args.indexOf(flag) + 1];

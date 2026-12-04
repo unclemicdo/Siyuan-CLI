@@ -1,123 +1,137 @@
-# Siyuan CLI
+# SiYuan CLI
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [Español](./README.es.md) | [한국어](./README.ko.md)
 
-Agent-first SiYuan Note CLI: search, evidence reading, documents/blocks, AV databases, tags/references, templates, assets, and exports.
+Search, read, and manage your SiYuan notes from AI agents or the command line.
 
-For agents, start with [SKILL.md](skills/siyuan-cli/SKILL.md). It is the task-routing entry; load only the relevant reference.
+## What you can do
 
-## Install and connect
+- Read supporting text with nearby context, source IDs, and document paths.
+- Automate recurring note updates, database tasks, and exports.
+- Connect agents and scripts through structured JSON and a bundled agent skill.
 
-Requires Node.js >=22.10.0, a running SiYuan kernel, and an API token. Recent read-only live acceptance used SiYuan 3.8.10; permissions and compatibility depend on the target. Use your credential mechanism for real tokens; never publish them or put them inline in commands.
+## Quick start
+
+Use a supported **Node.js LTS with the latest security patches** (26.x recommended; technical minimum 22.12.0), a running SiYuan instance, and its API token.
+
+### 1. Install from npm
 
 ```bash
 npm install -g @unclemicdo/siyuan-cli
-export SIYUAN_BASE_URL=http://127.0.0.1:6806
-export SIYUAN_TOKEN=your-token
+```
+
+### 2. Connect to SiYuan
+
+Find the token in SiYuan **Settings → Authentication → API token**. Create `~/.config/siyuan-cli/config.json`, replacing `YOUR_SIYUAN_TOKEN` with your token:
+
+Create the configuration directory if needed:
+
+```bash
+mkdir -p ~/.config/siyuan-cli
+```
+
+```json
+{
+  "defaultProfile": "local",
+  "profiles": {
+    "local": {
+      "baseUrl": "http://127.0.0.1:6806",
+      "token": "YOUR_SIYUAN_TOKEN"
+    }
+  }
+}
+```
+
+Keep the file private, then verify the connection:
+
+```bash
+chmod 600 ~/.config/siyuan-cli/config.json
 sy system version --json
 ```
 
-[Configuration / profiles](README.md#configuration)
+### 3. Find and read a note
 
-## Agent skill
-
-The package bundles `skills/siyuan-cli/`, the single source of truth. Install for Codex below; use `~/.claude/skills` for Claude Code. Link is the default; `--mode copy` makes a copy. Use `--force` only to replace an intended installation, not on every task.
+Replace the query with a title from your own notes:
 
 ```bash
-sy skill install --target-dir ~/.codex/skills
+sy search block --query "project plan" --types document --search-hpath --json
 ```
 
-## Task entry points
-
-Known ids go directly to `block get` / `doc export-md`; resolve known paths with `doc resolve-path`; find known titles with `search block --types document --search-hpath`. Use `sql query` or AV for structured counts and aggregates.
+Take an `id` from `data.blocks` in the result and replace `DOCUMENT_ID` below to read the full Markdown:
 
 ```bash
-sy workflow search --query "project decisions" --group-by doc --json
-sy workflow read-context --ids <hit-id-1>,<hit-id-2> --json
-sy doc create --notebook <notebook-id> --path /Projects/Alpha --json <<'EOF'
-# Alpha
+sy doc export-md --id DOCUMENT_ID --json
+```
 
-- [ ] Follow-up
+## Use with an AI agent
+
+The npm package includes the `siyuan-cli` skill. After installing the CLI above, register it for your agent; choose one command:
+
+```bash
+# Codex
+sy skill install --target-dir ~/.codex/skills
+
+# Claude Code
+sy skill install --target-dir ~/.claude/skills
+```
+
+For an existing installation, add `--force` only when you intend to replace it.
+
+Then ask your agent, for example:
+
+> Use siyuan-cli to find the project planning notes, read the sources, and summarize the key decisions with source references.
+
+[SKILL.md](skills/siyuan-cli/SKILL.md) is the agent entry point. It maps tasks to commands and loads only the relevant reference.
+
+## Create a note
+
+List notebooks, then replace `NOTEBOOK_ID` with the destination notebook’s returned ID:
+
+```bash
+sy notebook list --json
+sy doc create --notebook NOTEBOOK_ID --path /CLI-Demo --json <<'EOF'
+# CLI demo
+
+- [ ] Review the project plan
 EOF
 ```
 
-For topic/composite questions, search focused topics, batch-read source context, then fill concrete evidence gaps. Context budgets default to 12000 Markdown characters total and 6000 per context. Inspect omissions, errors and continuation; complete status does not guarantee answer correctness or exhaustive recall.
+The response contains the new document ID. Use `block append` for additions to an existing document and `workflow block-batch` for multiple block operations.
+
+## Capability overview
+
+| Task | Commands |
+| --- | --- |
+| Search and source context | `search block`, `workflow search`, `workflow read-context` |
+| Documents and blocks | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
+| Databases and relationships | `av`, `attr`, `tag`, `ref`, `graph` |
+| Templates, files, and exports | `template`, `asset`, `file`, `export` |
+| Workspace identity and registered paths (read-only) | `workspace info`, `workspace list` |
+| Structured queries and embedding settings | `sql`, `embedding` |
+
+Hybrid search combines keyword and semantic results. Semantic search needs an embedding service configured in SiYuan; keyword search remains usable without it. Batch context reading returns original text and sources for the agent to assess.
+
+Discover flags with `sy --help` and `sy workflow read-context --help`.
+
+## Configuration and compatibility
+
+- The configuration above is persistent. You can also use `SIYUAN_TOKEN`, `SIYUAN_BASE_URL`, `SIYUAN_TIMEOUT`, and `SIYUAN_PROFILE`. `$XDG_CONFIG_HOME` overrides the default configuration directory.
+- Root flags go before the command, for example `sy --profile local notebook list --json`. Flags override environment values, then the selected profile, then defaults; the API token comes from the environment or profile.
+- Use HTTPS for remote connections. For a trusted encrypted tunnel only, allow HTTP explicitly with `SIYUAN_ALLOW_INSECURE_HTTP=1` or profile `allowInsecureHttp:true`.
+- Current live verification used **SiYuan 3.8.10**. Available operations depend on the kernel API and permissions.
+- API/workflow commands support `--json`; `skill install` and `repl` are interactive utilities. Check `ok`, error details and per-item results; failures exit nonzero.
+
+## Documentation and development
 
 - [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
+- [Writes, templates, files, and exports](skills/siyuan-cli/references/writes-files-exports.md)
 - [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
-- [Embedding](skills/siyuan-cli/references/embedding.md)
+- [Tags, references, and graphs](skills/siyuan-cli/references/tags-links-graphs.md)
+- [Embedding setup and private key input](skills/siyuan-cli/references/embedding.md)
+- [Error recovery](skills/siyuan-cli/references/error-handling.md)
 
-`sy --help` → `sy <group> <command> --help`
-
-Workspace identity / registered paths (read-only):
-
-```bash
-sy workspace info --json
-sy workspace list --json
-```
-
-Paths belong to the connected kernel host. `closed:false` indicates an open/locked registered path, not necessarily this kernel’s current workspace; use `info` for current identity. Listing may be empty under restricted permissions. No workspace creation, deletion, selection, or switching commands are provided.
-
-## JSON and recovery
-
-API/workflow commands support `--json`; `skill install` and `repl` are human-oriented. Success includes `ok`, `command`, `data`, `meta.duration_ms`; failure includes `ok:false`, `error:{code,message,details}` and nonzero exit. Inspect engine/context/per-item signals too. Use [signal-based recovery](skills/siyuan-cli/references/error-handling.md).
-
-## Development and verification
-
-Run `npm ci` then `npm run verify` in the checkout to test and rebuild `dist`. Linked `sy` executes `dist`; a skill link follows docs immediately. Rebuild after source changes. Without installed `sy`, `npm run dev -- ...` works only from the repository root.
-
-```bash
-npm run skill:install -- --target-dir ~/.codex/skills
-node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /absolute/path/report.json
-```
-
-Read-only acceptance cases should use independently verified facts. The runner records task calls/bytes/time separately from source-verification calls; it does not print note text or credentials. Keep personal cases/reports outside Git, e.g. ignored `docs/internal/`. It checks retrieval/evidence, not general agent answer quality. Other live scripts may mutate data; inspect them before use.
-
-Real kernel/notebook smoke tests explicitly opt in and reuse CLI profile configuration (no environment token required):
-
-```bash
-SIYUAN_LIVE_TESTS=1 npm test -- tests/test_full_e2e.spec.ts
-```
-
-For an authorized writable end-to-end run, use a fresh output directory:
-
-```bash
-node scripts/e2e-isolated.mjs --run --out-dir /absolute/path/fresh-run
-```
-
-It creates a uniquely named temporary notebook, waits for metadata readiness, writes known fixtures, verifies real CLI postconditions, and cleans only recorded test resources. The ownership manifest, call trace, and report remain for review. No global embedding settings or existing notebook data are changed.
-
-[Acceptance case schema](README.md#acceptance-case-schema) · [Controlled agent routing check](skills/siyuan-cli/evals/routing.md)
-
-## Configuration
-
-Use environment variables above or `~/.config/siyuan-cli/config.json` (`$XDG_CONFIG_HOME/siyuan-cli/config.json` when configured):
-
-```json
-{"defaultProfile":"local","profiles":{"local":{"baseUrl":"http://127.0.0.1:6806","token":"your-token","timeout":15000}}}
-```
-
-Root flags `--base-url`, `--timeout`, `--profile` go before the subcommand. Values resolve as flags → environment → selected profile → defaults; token has no root CLI flag. Environment names: `SIYUAN_BASE_URL`, `SIYUAN_TOKEN`, `SIYUAN_TIMEOUT`, `SIYUAN_PROFILE`. `prepare` builds during local install/link and packaging.
-
-Remote connections require HTTPS; loopback HTTP remains supported. For a trusted encrypted tunnel, explicitly set `SIYUAN_ALLOW_INSECURE_HTTP=1` or `allowInsecureHttp:true` in the selected profile. URLs containing credentials, query parameters, or fragments are rejected. Requests do not follow redirects and JSON responses are limited to 32 MiB.
-
-Keep configuration files private (mode `0600`). For embedding keys, prefer `SIYUAN_EMBEDDING_API_KEY` or `embedding set --api-key-file <private-file>`; inline keys can appear in shell history and process arguments. Managed storage creates owner-only directories/files (`0700`/`0600`), rejects links, and uses atomic writes. It is not a sandbox against malicious processes running as the same user.
-
-Before publishing, run `npm run check:public`, `npm audit`, and inspect `npm pack --dry-run`. The publication guard checks current tracked artifacts; it does not remove historical paths or author email addresses. Never publish local `docs/internal/` acceptance data.
-
-## Acceptance case schema
-
-Expected facts must be checked independently before using them as acceptance criteria:
-
-```json
-[{"name":"Find evidence","queries":[{"text":"topic"}],"expected":[{"rootID":"<known-document-id>","terms":["supporting phrase"]}]}]
-```
-
-A query may set `mode:"title"`; multiple queries cover separate facets. Cases can instead provide `ids`, `kind:"continuation"` with `id`, or `kind:"empty"` with a keyword `query`. Task metrics exclude separately reported source-verification calls.
-
+Build, tests, live acceptance, and contribution guidance: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Acknowledgements and license
 
-[SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/API.md) · [LICENSE](./LICENSE) (MIT)
+[SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)

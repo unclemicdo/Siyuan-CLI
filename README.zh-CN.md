@@ -1,96 +1,137 @@
-# Siyuan CLI
+# SiYuan CLI
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [Español](./README.es.md) | [한국어](./README.ko.md)
 
-面向 Agent 的 SiYuan Note CLI：检索取证、文档与块、AV 数据库、标签双链、模板、资源及导出。
+让 AI Agent 或命令行直接检索、阅读和维护你的思源笔记。
 
-Agent 从 [SKILL.md](skills/siyuan-cli/SKILL.md) 开始选任务，只读取相关参考；README 负责安装和开发。
+## 能帮你做什么
 
-## 安装与连接
+- 读取原文及相邻上下文，保留块 ID 和文档路径，方便核对来源。
+- 把重复的笔记更新、数据库操作和导出变成可复用的命令。
+- 通过结构化 JSON 和内置 Agent Skill，接入脚本及 AI 工作流。
 
-需要 Node.js >=22.10.0、运行中的思源内核和 API token。近期只读实体验收使用 SiYuan 3.8.10，权限和兼容性取决于目标内核。真实凭证使用已有管理方式，不内联到命令或公开内容。
+## 快速开始
+
+需要仍在维护期内且已安装最新安全补丁的 **Node.js LTS**（推荐 26.x；技术兼容下限为 22.12.0）、运行中的思源实例，以及该实例的 API token。
+
+### 1. 从 npm 安装
 
 ```bash
 npm install -g @unclemicdo/siyuan-cli
-export SIYUAN_BASE_URL=http://127.0.0.1:6806
-export SIYUAN_TOKEN=your-token
+```
+
+### 2. 连接思源
+
+在思源的**设置 → 鉴权 → API token** 中获取令牌。创建 `~/.config/siyuan-cli/config.json`，将 `YOUR_SIYUAN_TOKEN` 替换为你的令牌：
+
+目录不存在时先创建：
+
+```bash
+mkdir -p ~/.config/siyuan-cli
+```
+
+```json
+{
+  "defaultProfile": "local",
+  "profiles": {
+    "local": {
+      "baseUrl": "http://127.0.0.1:6806",
+      "token": "YOUR_SIYUAN_TOKEN"
+    }
+  }
+}
+```
+
+限制配置文件权限，再检查连接：
+
+```bash
+chmod 600 ~/.config/siyuan-cli/config.json
 sy system version --json
 ```
 
-[配置、连接安全与密钥输入](README.md#configuration)
+### 3. 查找并阅读笔记
 
-## Agent skill
-
-npm 包内置 `skills/siyuan-cli/`，它是维护源。下面安装到 Codex；Claude Code 使用 `~/.claude/skills`。默认软链接，需要副本才用 `--mode copy`；仅在确实要替换已有安装时加 `--force`，有效链接无需重装。
+将查询内容换成你自己的笔记标题：
 
 ```bash
-sy skill install --target-dir ~/.codex/skills
+sy search block --query "项目计划" --types document --search-hpath --json
 ```
 
-## 按任务选入口
-
-已知 ID 直接用 `block get` / `doc export-md`；路径用 `doc resolve-path`；标题用 `search block --types document --search-hpath`；结构化筛选、统计和汇总用 `sql query` 或 AV。
+从结果的 `data.blocks` 中选一个 `id`，替换下面的 `DOCUMENT_ID`，读取完整 Markdown：
 
 ```bash
-sy workflow search --query "project decisions" --group-by doc --json
-sy workflow read-context --ids <hit-id-1>,<hit-id-2> --json
-sy doc create --notebook <notebook-id> --path /Projects/Alpha --json <<'EOF'
-# Alpha
+sy doc export-md --id DOCUMENT_ID --json
+```
 
-- [ ] Follow-up
+## 让 Agent 使用
+
+npm 包已内置 `siyuan-cli` Skill。安装上述 CLI 后，按使用的 Agent 选择一条命令进行注册：
+
+```bash
+# Codex
+sy skill install --target-dir ~/.codex/skills
+
+# Claude Code
+sy skill install --target-dir ~/.claude/skills
+```
+
+已有安装时，仅在确认要替换后添加 `--force`。
+
+随后可以这样向 Agent 提问：
+
+> 请使用 siyuan-cli 查找项目计划相关笔记，阅读原文后总结关键决定，并标注来源。
+
+[SKILL.md](skills/siyuan-cli/SKILL.md) 是 Agent 的统一入口：按任务选命令，只加载相关参考文档。
+
+## 创建笔记
+
+先列出笔记本，再用目标笔记本返回的 ID 替换 `NOTEBOOK_ID`：
+
+```bash
+sy notebook list --json
+sy doc create --notebook NOTEBOOK_ID --path /CLI-Demo --json <<'EOF'
+# CLI 示例
+
+- [ ] 检查项目计划
 EOF
 ```
 
-主题和综合问题先聚焦检索，再批量读取原文，只针对具体缺口补搜。上下文 Markdown 预算默认总计 12000 字符、每个上下文 6000 字符。检查遗漏、错误和续读位置；完成状态不表示答案正确或资料穷尽。
+返回结果包含新文档 ID。向已有文档追加内容使用 `block append`；批量处理块使用 `workflow block-batch`。
 
-- [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
-- [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
-- [Embedding](skills/siyuan-cli/references/embedding.md)
+## 能力概览
 
-`sy --help` → `sy <group> <command> --help`
+| 任务 | 命令入口 |
+| --- | --- |
+| 检索与原文上下文 | `search block`, `workflow search`, `workflow read-context` |
+| 文档与块操作 | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
+| 数据库与关联信息 | `av`, `attr`, `tag`, `ref`, `graph` |
+| 模板、文件与导出 | `template`, `asset`, `file`, `export` |
+| 当前工作区与已登记路径（只读） | `workspace info`, `workspace list` |
+| 结构化查询与嵌入设置 | `sql`, `embedding` |
 
-工作区身份与已登记路径（只读）：
+混合搜索融合关键词和语义结果。语义搜索需要在思源中配置嵌入服务；未配置时仍可使用关键词搜索。批量上下文读取返回原文及来源，由 Agent 判断证据是否充分。
 
-```bash
-sy workspace info --json
-sy workspace list --json
-```
+用 `sy --help` 和 `sy workflow read-context --help` 查看命令与参数。
 
-路径属于所连接内核的主机。`closed:false` 表示该已登记路径处于打开／锁定状态，不一定是当前内核的工作区；当前身份以 `info` 为准。权限受限时列表可能为空。不提供工作区创建、删除、选择或切换命令。
+## 配置与兼容性
 
-## JSON 与恢复
+- 上述配置文件可长期使用，也支持 `SIYUAN_TOKEN`、`SIYUAN_BASE_URL`、`SIYUAN_TIMEOUT` 和 `SIYUAN_PROFILE` 环境变量。设置 `$XDG_CONFIG_HOME` 时，配置目录跟随该变量。
+- 全局参数放在子命令前，例如 `sy --profile local notebook list --json`。优先级为命令行参数 → 环境变量 → 所选 profile → 默认值；API token 从环境或 profile 读取。
+- 远程连接使用 HTTPS。仅在受信任的加密隧道中，通过 `SIYUAN_ALLOW_INSECURE_HTTP=1` 或 profile 的 `allowInsecureHttp:true` 显式允许 HTTP。
+- 当前真实验收使用 **SiYuan 3.8.10**；具体操作取决于目标内核的 API 和权限。
+- API/workflow 命令支持 `--json`；`skill install` 和 `repl` 面向交互。检查 `ok`、错误详情及逐项结果；失败时退出码非零。
 
-API/workflow 命令支持 `--json`；`skill install` 和 `repl` 面向交互。成功包含 `ok`、`command`、`data`、`meta.duration_ms`；失败包含 `ok:false`、`error:{code,message,details}`，退出码非零。同时查看引擎、上下文及逐项结果，按[实际信号恢复](skills/siyuan-cli/references/error-handling.md)。
+## 文档与开发
 
-## 开发与验收
+- [检索与原文取证](skills/siyuan-cli/references/search.md)
+- [写入、模板、文件与导出](skills/siyuan-cli/references/writes-files-exports.md)
+- [AV 数据库](skills/siyuan-cli/references/av-rendering.md)
+- [标签、双链与关系图](skills/siyuan-cli/references/tags-links-graphs.md)
+- [嵌入配置与安全密钥输入](skills/siyuan-cli/references/embedding.md)
+- [错误恢复](skills/siyuan-cli/references/error-handling.md)
 
-在仓库内运行 `npm ci`、`npm run verify`，执行测试并构建 `dist`。链接的 `sy` 执行构建产物，skill 链接直接跟随文档；修改源码后需要重建。无全局命令时，仅在仓库根目录使用 `npm run dev -- ...`。
-
-```bash
-npm run skill:install -- --target-dir ~/.codex/skills
-node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /absolute/path/report.json
-```
-
-只读实体验收以独立确认的原文事实为基准，分别记录任务调用、字节、耗时和额外校验调用，不打印原文或凭证。个人用例及报告放在 Git 忽略的 `docs/internal/` 或仓库外。它检查检索取证，不等同于通用 agent 回答质量评测。其他实体验收脚本可能写数据，先核对范围。
-
-真实内核及笔记本冒烟测试需显式启用，直接复用 CLI 的配置文件或环境配置，无需把 token 导出到测试环境：
-
-```bash
-SIYUAN_LIVE_TESTS=1 npm test -- tests/test_full_e2e.spec.ts
-```
-
-获准执行临时写入验收时，使用全新的输出目录：
-
-```bash
-node scripts/e2e-isolated.mjs --run --out-dir /绝对路径/新目录
-```
-
-脚本建立唯一命名的临时笔记本，等待元数据就绪，写入已知数据，检查真实 CLI 的读回结果，最后仅清理本次记录的测试资源。保留资源清单、调用轨迹和报告供复核，不改全局嵌入设置或原有笔记本数据。
-
-[Acceptance case schema](README.md#acceptance-case-schema) · [Controlled agent routing check](skills/siyuan-cli/evals/routing.md)
+构建、测试、真实验收与贡献说明：[CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 致谢与许可
 
-[SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/API.md) · [LICENSE](./LICENSE) (MIT)
+[SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)

@@ -1,82 +1,137 @@
-# Siyuan CLI
+# SiYuan CLI
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [Español](./README.es.md) | [한국어](./README.ko.md)
 
-CLI de SiYuan Note orientada a agentes.
+Busca, lee y gestiona tus notas de SiYuan desde agentes de IA o la línea de comandos.
 
-Empiece por [SKILL.md](skills/siyuan-cli/SKILL.md); lea solo la referencia de la tarea.
+## Qué puedes hacer
 
-## Instalación y conexión
+- Leer el texto original con su contexto, los ID de bloque y las rutas de los documentos.
+- Automatizar actualizaciones de notas, operaciones de bases de datos y exportaciones.
+- Conectar agentes y scripts mediante JSON estructurado y un skill incluido en el paquete.
 
-Requiere Node.js >=22.10.0, SiYuan en ejecución y un token API. La aceptación reciente de solo lectura usó SiYuan 3.8.10. Use su mecanismo habitual de credenciales; no publique tokens ni los incluya en comandos.
+## Inicio rápido
+
+Necesitas una versión **Node.js LTS con soporte y los últimos parches de seguridad** (se recomienda 26.x; mínimo técnico 22.12.0), una instancia de SiYuan en ejecución y su token API.
+
+### 1. Instalar desde npm
 
 ```bash
 npm install -g @unclemicdo/siyuan-cli
-export SIYUAN_BASE_URL=http://127.0.0.1:6806
-export SIYUAN_TOKEN=your-token
+```
+
+### 2. Conectar con SiYuan
+
+Obtén el token en **Ajustes → Autenticación → API token** de SiYuan. Crea `~/.config/siyuan-cli/config.json` y sustituye `YOUR_SIYUAN_TOKEN` por tu token:
+
+Crea el directorio si todavía no existe:
+
+```bash
+mkdir -p ~/.config/siyuan-cli
+```
+
+```json
+{
+  "defaultProfile": "local",
+  "profiles": {
+    "local": {
+      "baseUrl": "http://127.0.0.1:6806",
+      "token": "YOUR_SIYUAN_TOKEN"
+    }
+  }
+}
+```
+
+Restringe los permisos del archivo y comprueba la conexión:
+
+```bash
+chmod 600 ~/.config/siyuan-cli/config.json
 sy system version --json
 ```
 
-[Configuration / profiles](README.md#configuration)
+### 3. Buscar y leer una nota
 
-## Skill para agentes
-
-El paquete incluye `skills/siyuan-cli/`. El ejemplo instala para Codex; use `~/.claude/skills` para Claude Code. El modo predeterminado es enlace; `--mode copy` crea una copia. Use `--force` solo para un reemplazo intencionado.
+Sustituye la consulta por el título de una de tus notas:
 
 ```bash
-sy skill install --target-dir ~/.codex/skills
+sy search block --query "plan de proyecto" --types document --search-hpath --json
 ```
 
-## Entradas por tarea
-
-Lea IDs conocidos con `block get` / `doc export-md`, rutas con `doc resolve-path`, títulos con `search block --types document --search-hpath`. Para agregados use `sql query` o AV.
+Elige un `id` de `data.blocks` en el resultado y sustituye `DOCUMENT_ID` para leer el Markdown completo:
 
 ```bash
-sy workflow search --query "project decisions" --group-by doc --json
-sy workflow read-context --ids <hit-id-1>,<hit-id-2> --json
-sy doc create --notebook <notebook-id> --path /Projects/Alpha --json <<'EOF'
-# Alpha
+sy doc export-md --id DOCUMENT_ID --json
+```
 
-- [ ] Follow-up
+## Usar con un agente de IA
+
+El paquete npm incluye el skill `siyuan-cli`. Tras instalar la CLI, regístralo para tu agente; elige un comando:
+
+```bash
+# Codex
+sy skill install --target-dir ~/.codex/skills
+
+# Claude Code
+sy skill install --target-dir ~/.claude/skills
+```
+
+Si ya existe una instalación, añade `--force` solo cuando quieras reemplazarla.
+
+Después puedes pedirle al agente, por ejemplo:
+
+> Usa siyuan-cli para encontrar las notas de planificación del proyecto, leer las fuentes y resumir las decisiones clave con referencias.
+
+[SKILL.md](skills/siyuan-cli/SKILL.md) es la entrada del agente: relaciona tareas con comandos y carga solo la referencia necesaria.
+
+## Crear una nota
+
+Lista los cuadernos y sustituye `NOTEBOOK_ID` por el ID del cuaderno de destino:
+
+```bash
+sy notebook list --json
+sy doc create --notebook NOTEBOOK_ID --path /CLI-Demo --json <<'EOF'
+# Ejemplo de CLI
+
+- [ ] Revisar el plan del proyecto
 EOF
 ```
 
-Busque temas concretos, lea contexto original en lote y complete lagunas de evidencia. Presupuesto Markdown: 12000 caracteres en total, 6000 por contexto. Revise omisiones y continuación; un estado completo no garantiza exactitud ni cobertura exhaustiva.
+La respuesta incluye el ID del nuevo documento. Usa `block append` para añadir contenido a un documento existente y `workflow block-batch` para operaciones por lotes.
 
-- [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
-- [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
-- [Embedding](skills/siyuan-cli/references/embedding.md)
+## Resumen de capacidades
 
-`sy --help` → `sy <group> <command> --help`
+| Tarea | Comandos |
+| --- | --- |
+| Búsqueda y contexto original | `search block`, `workflow search`, `workflow read-context` |
+| Documentos y bloques | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
+| Bases de datos y relaciones | `av`, `attr`, `tag`, `ref`, `graph` |
+| Plantillas, archivos y exportación | `template`, `asset`, `file`, `export` |
+| Espacio actual y rutas registradas (solo lectura) | `workspace info`, `workspace list` |
+| Consultas estructuradas y configuración de embeddings | `sql`, `embedding` |
 
-Identidad del espacio de trabajo y rutas registradas (solo lectura):
+La búsqueda híbrida combina resultados por palabras clave y semánticos. La búsqueda semántica requiere un servicio de embeddings configurado en SiYuan; las palabras clave funcionan sin él. La lectura de contexto por lotes devuelve texto original y fuentes para que el agente evalúe la evidencia.
 
-```bash
-sy workspace info --json
-sy workspace list --json
-```
+Consulta los comandos y sus opciones con `sy --help` y `sy workflow read-context --help`.
 
-Las rutas pertenecen al equipo del núcleo conectado. `closed:false` indica una ruta abierta/bloqueada, no necesariamente el espacio actual de este núcleo; use `info` para identificarlo. La lista puede estar vacía con permisos limitados. No se incluyen comandos para crear, eliminar, seleccionar o cambiar espacios de trabajo.
+## Configuración y compatibilidad
 
-## JSON y recuperación
+- La configuración anterior es persistente. También puedes usar `SIYUAN_TOKEN`, `SIYUAN_BASE_URL`, `SIYUAN_TIMEOUT` y `SIYUAN_PROFILE`. `$XDG_CONFIG_HOME` cambia el directorio de configuración predeterminado.
+- Los parámetros globales van antes del comando: `sy --profile local notebook list --json`. La prioridad es parámetros → entorno → perfil elegido → valores predeterminados; el token se obtiene del entorno o del perfil.
+- Usa HTTPS para conexiones remotas. Solo para un túnel cifrado de confianza, permite HTTP con `SIYUAN_ALLOW_INSECURE_HTTP=1` o `allowInsecureHttp:true` en el perfil.
+- La verificación real actual se realizó con **SiYuan 3.8.10**. Las operaciones disponibles dependen de la API y los permisos del núcleo.
+- Los comandos API/workflow admiten `--json`; `skill install` y `repl` son utilidades interactivas. Revisa `ok`, los errores y los resultados individuales; los fallos producen un código de salida distinto de cero.
 
-API/workflow: `--json`; `skill install` / `repl`: utilidades interactivas. Revise `ok`, motores y resultados individuales; use [recuperación por señales](skills/siyuan-cli/references/error-handling.md).
+## Documentación y desarrollo
 
-## Desarrollo y verificación
+- [Búsqueda y evidencia](skills/siyuan-cli/references/search.md)
+- [Escritura, plantillas, archivos y exportación](skills/siyuan-cli/references/writes-files-exports.md)
+- [Bases de datos AV](skills/siyuan-cli/references/av-rendering.md)
+- [Etiquetas, referencias y grafos](skills/siyuan-cli/references/tags-links-graphs.md)
+- [Embeddings y entrada privada de claves](skills/siyuan-cli/references/embedding.md)
+- [Recuperación de errores](skills/siyuan-cli/references/error-handling.md)
 
-En el repositorio, ejecute `npm ci` y `npm run verify` para probar y compilar `dist`. El comando enlazado ejecuta `dist`; el enlace del skill sigue los documentos inmediatamente. `npm run dev -- ...` solo funciona desde la raíz del repositorio.
-
-```bash
-npm run skill:install -- --target-dir ~/.codex/skills
-node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /absolute/path/report.json
-```
-
-Los casos de solo lectura usan hechos verificados independientemente. Guarde casos e informes personales fuera de Git, por ejemplo en `docs/internal/`. Comprueban recuperación de evidencia, no calidad general de respuestas del agente. Otros scripts live pueden escribir datos; revise su alcance.
-
-[Acceptance case schema](README.md#acceptance-case-schema)
+Compilación, pruebas, aceptación real y contribuciones: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Agradecimientos y licencia
 
-[SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/API.md) · [LICENSE](./LICENSE) (MIT)
+[SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)

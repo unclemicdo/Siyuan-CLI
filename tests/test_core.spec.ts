@@ -13,14 +13,14 @@ function markdownFiles(path: string): string[] {
     return statSync(entry).isDirectory() ? markdownFiles(entry) : entry.endsWith(".md") ? [entry] : [];
   });
 }
-const docs = [...readmes.map((name) => resolve(root, name)), ...markdownFiles(resolve(root, "skills/siyuan-cli"))];
+const docs = [resolve(root, "CONTRIBUTING.md"), ...readmes.map((name) => resolve(root, name)), ...markdownFiles(resolve(root, "skills/siyuan-cli"))];
 
 describe("bootstrap and documentation contracts", () => {
   it("exposes the factory, executable, build layout, and bundled skill", () => {
     expect(typeof createCli).toBe("function");
     const pkg = JSON.parse(read("package.json"));
     expect(pkg.bin.sy).toBe("dist/index.js");
-    expect(pkg.files).toEqual(["dist", "skills", "scripts/install-skill.mjs"]);
+    expect(pkg.files).toEqual(["dist", "skills", "scripts/install-skill.mjs", "CONTRIBUTING.md"]);
     expect(pkg.engines.node).toBe(">=22.12.0");
     const tsconfig = JSON.parse(read("tsconfig.json"));
     expect(tsconfig.compilerOptions).toMatchObject({ rootDir: "src", outDir: "dist" });
