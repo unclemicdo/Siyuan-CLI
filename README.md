@@ -12,7 +12,7 @@ Search, read, and manage your SiYuan notes from AI agents or the command line.
 
 ## Quick start
 
-Use a supported **Node.js LTS with the latest security patches** (26.x recommended; technical minimum 22.12.0), a running SiYuan instance, and its API token.
+Supports **Node.js 22 / 24 / 26 LTS**. Use the latest security patches; **26 LTS is recommended**. Minimum accepted patches are declared in [package.json](package.json). You also need a running SiYuan instance and its API token.
 
 ### 1. Install from npm
 

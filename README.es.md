@@ -12,7 +12,7 @@ Busca, lee y gestiona tus notas de SiYuan desde agentes de IA o la línea de com
 
 ## Inicio rápido
 
-Necesitas una versión **Node.js LTS con soporte y los últimos parches de seguridad** (se recomienda 26.x; mínimo técnico 22.12.0), una instancia de SiYuan en ejecución y su token API.
+Compatible con **Node.js 22 / 24 / 26 LTS**, con los últimos parches de seguridad; **se recomienda 26 LTS**. Las versiones mínimas aceptadas figuran en [package.json](package.json). También necesitas una instancia de SiYuan en ejecución y su token API.
 
 ### 1. Instalar desde npm
 

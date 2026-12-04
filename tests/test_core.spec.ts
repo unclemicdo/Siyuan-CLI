@@ -21,7 +21,7 @@ describe("bootstrap and documentation contracts", () => {
     const pkg = JSON.parse(read("package.json"));
     expect(pkg.bin.sy).toBe("dist/index.js");
     expect(pkg.files).toEqual(["dist", "skills", "scripts/install-skill.mjs", "CONTRIBUTING.md"]);
-    expect(pkg.engines.node).toBe(">=22.12.0");
+    expect(pkg.engines.node).toBe("^22.23.5 || ^24.22.3 || ^26.13.1");
     const tsconfig = JSON.parse(read("tsconfig.json"));
     expect(tsconfig.compilerOptions).toMatchObject({ rootDir: "src", outDir: "dist" });
     expect(tsconfig.include).toEqual(["src/**/*.ts"]);

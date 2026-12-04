@@ -4,7 +4,7 @@ User setup is in the [README](README.md). Agent task routing starts at [SKILL.md
 
 ## Build and verify
 
-Use a supported Node.js LTS with current security patches; 26.x is recommended. The technical compatibility floor is 22.12.0, not a recommendation to run that old patch release. `npm audit` checks packages, not the Node.js runtime. From the repository root:
+Development and release builds use Node.js 26 LTS. `.nvmrc` records the recommended local patch; keep it current with security releases. Supported runtime lines are 22, 24 and 26, using their latest security patches. Current minimum accepted versions are 22.23.5, 24.22.3 and 26.13.1; these are supported-version floors, not a claim that every older patch is technically incompatible. `npm audit` checks packages, not the Node.js runtime. From the repository root:
 
 ```bash
 npm ci
@@ -14,6 +14,8 @@ npm audit
 ```
 
 `npm run verify` runs tests and builds `dist`. For source execution, use `npm run dev -- ...` from the repository root. An npm-linked `sy` executes `dist`, so rebuild after code changes. `prepare` builds during local installation and packaging.
+
+CI tests and builds on the latest patches of all three supported lines. The release workflow waits for that matrix to pass, checks the tag against `package.json`, then builds and publishes on Node.js 26.
 
 Keep examples aligned with the real CLI grammar. Update all five READMEs together when installation, requirements, examples or capabilities change. The documentation contract tests check links and command syntax without executing write examples.
 
