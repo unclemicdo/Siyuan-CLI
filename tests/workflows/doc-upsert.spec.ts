@@ -180,9 +180,9 @@ describe("workflow commands", () => {
       rmSync(appendDir, { recursive: true, force: true });
     }
 
-    expect(listNotebooks).toHaveBeenCalledTimes(1);
-    expect(getIDsByHPath).not.toHaveBeenCalled();
-    expect(resolveDocPath).not.toHaveBeenCalled();
+    expect(listNotebooks).toHaveBeenCalledTimes(2);
+    expect(getIDsByHPath).toHaveBeenCalledWith({ notebook: "nb-1", path: "/Projects/New-Doc" });
+    expect(resolveDocPath).toHaveBeenCalledWith(expect.objectContaining({ notebook: "nb-1" }));
     expect(querySql).toHaveBeenCalledTimes(1);
     expect(createDoc).toHaveBeenCalledWith({
       notebook: "nb-1",

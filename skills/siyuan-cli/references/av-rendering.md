@@ -13,6 +13,7 @@
 | Add existing blocks as rows | `sy av add-blocks --av-id <av-id> --block-ids <csv> --json` |
 | Remove rows from the database | `sy av remove-blocks --av-id <av-id> --src-ids <csv> --json` |
 | Add detached rows | `sy av add-detached-rows --av-id <av-id> --row-ids <csv> --content "row text" --json` |
+| Remove one confirmed-unused database | `sy av remove-unused --id <av-id> --force --json` |
 | Rename the database | `sy av set-name --av-id <av-id> --name "Projects" --json` |
 
 - `av search` searches database names; it does not accept `--id` / `--query`. `av render --query` filters primary-key text inside one AV, not arbitrary columns or SQL expressions. Use its paging options for more rows.
@@ -50,8 +51,9 @@ SY_AV_ID="$SY_DOC_ID"
 sy block prepend --parent-id "$SY_DOC_ID" --data-type dom --json <<EOF
 <div data-type="NodeAttributeView" data-av-id="$SY_AV_ID"></div>
 EOF
-sy av render --id "$SY_AV_ID" --create-if-not-exist --json
+SY_AV_BLOCK_ID="<returned-av-block-id>"
+sy av render --id "$SY_AV_ID" --block-id "$SY_AV_BLOCK_ID" --create-if-not-exist --json
 sy av set-name --av-id "$SY_AV_ID" --name "Projects" --json
 ```
 
-This heredoc deliberately expands the known id. Preserve the returned AV block id and inspect `av keys` / `av views` when adding columns or setting cells. There is no need to delete the document's initial empty paragraph or write additional root attributes to make the AV display. `--create-if-not-exist` can create metadata and must not be added to a read-only discovery call.
+This heredoc deliberately expands the known id. Pass the inserted AV block id during initial render: the kernel uses it to register the display/database relationship for discovery. Omitting it can leave a readable database undiscoverable by `av search`. Inspect `av keys` / `av views` when adding columns or setting cells. There is no need to delete the document's initial empty paragraph or write additional root attributes to make the AV display. `--create-if-not-exist` can create metadata and must not be added to a read-only discovery call.

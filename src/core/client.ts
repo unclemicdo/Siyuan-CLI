@@ -27,6 +27,25 @@ export class SiyuanClient {
     return this.post("/api/notebook/createNotebook", { name });
   }
 
+  async notebookStatus(notebook: string): Promise<unknown> {
+    const value = await this.post<Record<string, unknown>>("/api/notebook/getNotebookConf", { notebook });
+    const capabilities = value.documentCapabilities as Record<string, unknown> | undefined;
+    // Only expose readiness metadata, never notebook configuration or secrets.
+    return { id: value.box, name: value.name, indexState: capabilities?.indexState ?? null };
+  }
+
+  async removeNotebook(notebook: string): Promise<unknown> {
+    return this.post("/api/notebook/removeNotebook", { notebook });
+  }
+
+  async removeUnusedAsset(path: string): Promise<unknown> {
+    return this.post("/api/asset/removeUnusedAsset", { path });
+  }
+
+  async removeUnusedAttributeView(id: string): Promise<unknown> {
+    return this.post("/api/av/removeUnusedAttributeView", { id });
+  }
+
   async openNotebook(notebook: string): Promise<unknown> {
     return this.post("/api/notebook/openNotebook", { notebook });
   }

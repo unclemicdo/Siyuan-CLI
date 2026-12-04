@@ -25,11 +25,13 @@ EOF
 
 If resolution returns `null`, append must stop. Create only if the task authorizes creation. `doc resolve-path` / `path doc-id` take SiYuan note paths (`/Projects/Alpha`, optionally with a leading notebook name), not filesystem `.sy` paths. Reuse returned ids; `path doc-ids --path <paths...>` resolves multiple paths.
 
-`workflow doc-upsert --notebook <id> --path /Projects/Alpha --json` creates a missing document and appends stdin to the resulting document. Inspect `data.docId` / `data.created`. It does not replace existing content or deduplicate appends; retrying with the same content can append twice. Prefer `doc create` for a new full Markdown body.
+`workflow doc-upsert --notebook <id> --path /Projects/Alpha --json` creates a missing document and appends stdin to the resulting document. Inspect `data.docId` / `data.created`. Resolution is constrained to `--notebook`; a matching leading notebook name is normalized before creation, and a conflicting qualified notebook is rejected. It does not replace existing content or deduplicate appends; retrying with the same content can append twice. Prefer `doc create` for a new full Markdown body.
 
 `block update`, `prepend`, `insert-before`, and `insert-after` also accept stdin. `append` / `prepend` require a container parent (document, list item, quote, etc.); `update` must preserve valid nesting. To read or change a known block, use `block get` / `block update`, not an invented `path block-kramdown` command.
 
 ## Write recovery and visibility
+
+After creating or opening a notebook, `notebook status --notebook <id> --json` exposes metadata `indexState` without configuration values. Wait for `ready` before dependent document operations. A metadata-not-ready write error can follow partial effects: inspect the target path before retrying.
 
 After a successful write, call `sql flush --json` once before SQL or keyword reads that must observe it. If a multi-step operation or input cleanup fails, inspect target state and per-item results before retrying: earlier mutations may already have succeeded. A cleanup failure is not a rollback.
 
@@ -82,3 +84,5 @@ sy file get --scope report --name review.md --json
 ```
 
 Existing managed files require `--overwrite` for replacement; do not add it by default.
+
+For authorized cleanup, `notebook remove --notebook <exact-id> --force`, `av remove-unused --id <exact-av-id> --force`, and `asset remove-unused --path assets/<file> --force` target one resource, not a global sweep. Verify ownership and remove references before deleting an unused resource.

@@ -66,6 +66,20 @@ node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /abso
 
 只读实体验收以独立确认的原文事实为基准，分别记录任务调用、字节、耗时和额外校验调用，不打印原文或凭证。个人用例及报告放在 Git 忽略的 `docs/internal/` 或仓库外。它检查检索取证，不等同于通用 agent 回答质量评测。其他实体验收脚本可能写数据，先核对范围。
 
+真实内核及笔记本冒烟测试需显式启用，直接复用 CLI 的配置文件或环境配置，无需把 token 导出到测试环境：
+
+```bash
+SIYUAN_LIVE_TESTS=1 npm test -- tests/test_full_e2e.spec.ts
+```
+
+获准执行临时写入验收时，使用全新的输出目录：
+
+```bash
+node scripts/e2e-isolated.mjs --run --out-dir /绝对路径/新目录
+```
+
+脚本建立唯一命名的临时笔记本，等待元数据就绪，写入已知数据，检查真实 CLI 的读回结果，最后仅清理本次记录的测试资源。保留资源清单、调用轨迹和报告供复核，不改全局嵌入设置或原有笔记本数据。
+
 [Acceptance case schema](README.md#acceptance-case-schema) · [Controlled agent routing check](skills/siyuan-cli/evals/routing.md)
 
 ## 致谢与许可

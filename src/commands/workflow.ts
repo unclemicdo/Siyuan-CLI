@@ -29,7 +29,7 @@ const blockBatchSchema = z.array(
 );
 
 export interface WorkflowApi extends ReadContextApi {
-  resolvePath: (path: string) => Promise<{ id: string } | null>;
+  resolvePath: (path: string, notebook?: string) => Promise<{ id: string } | null>;
   createDoc: (input: {
     notebook: string;
     path: string;

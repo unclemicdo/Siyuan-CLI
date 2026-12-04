@@ -3,6 +3,7 @@ import { SiyuanCliError } from "../core/errors.js";
 import { formatFailure, formatSuccess } from "../core/output.js";
 
 export interface AssetApi {
+  removeUnused: (path: string) => Promise<unknown>;
   upload: (input: { filePath: string; uploadName?: string }) => Promise<unknown>;
 }
 
@@ -16,6 +17,27 @@ export function registerAssetCommands(
   deps: AssetCommandDeps
 ): void {
   const asset = program.command("asset");
+
+  asset.command("remove-unused")
+    .description("Remove one explicitly selected unused asset; no global cleanup")
+    .requiredOption("--path <path>")
+    .option("--force")
+    .option("--json")
+    .action(async (options: { path: string; force?: boolean; json?: boolean }) => {
+      await executeCommand({ command: "asset.remove-unused", json: options.json, write: deps.write,
+        action: async () => {
+          if (!options.force) throw new SiyuanCliError("VALIDATION_MISSING_OPTION", "--force is required");
+          let path: string;
+          try { path = decodeURIComponent(options.path); } catch {
+            throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "Invalid asset path encoding");
+          }
+          if (!path.startsWith("assets/") || path === "assets/" || path.includes("\\") || /[%?#\0]/.test(path) ||
+              path.split("/").some((part) => !part || part === "." || part === "..")) {
+            throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--path must be a relative assets/... file path without traversal");
+          }
+          return deps.assetApi.removeUnused(path);
+        } });
+    });
 
   asset
     .command("upload")

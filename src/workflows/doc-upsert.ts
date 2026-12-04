@@ -1,5 +1,5 @@
 export interface DocUpsertApi {
-  resolvePath: (path: string) => Promise<{ id: string } | null>;
+  resolvePath: (path: string, notebook?: string) => Promise<{ id: string } | null>;
   createDoc: (input: {
     notebook: string;
     path: string;
@@ -22,7 +22,7 @@ export async function docUpsert(
   api: DocUpsertApi,
   input: DocUpsertInput
 ): Promise<{ docId: string; created: boolean }> {
-  const existing = await api.resolvePath(input.path);
+  const existing = await api.resolvePath(input.path, input.notebook);
   const doc =
     existing ??
     (await api.createDoc({ notebook: input.notebook, path: input.path }));

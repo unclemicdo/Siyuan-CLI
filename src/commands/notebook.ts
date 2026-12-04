@@ -7,6 +7,8 @@ export interface NotebookApi {
   create: (name: string) => Promise<unknown>;
   open: (notebook: string) => Promise<unknown>;
   close: (notebook: string) => Promise<unknown>;
+  status: (notebook: string) => Promise<unknown>;
+  remove: (notebook: string) => Promise<unknown>;
 }
 
 export interface NotebookCommandDeps {
@@ -43,6 +45,29 @@ export function registerNotebookCommands(
         action: () => deps.notebookApi.create(options.name),
         write: deps.write
       });
+    });
+
+  notebook.command("status")
+    .description("Read document-index readiness without exposing notebook configuration")
+    .requiredOption("--notebook <id>")
+    .option("--json")
+    .action(async (options: { notebook: string; json?: boolean }) => {
+      await executeCommand({ command: "notebook.status", json: options.json, write: deps.write,
+        action: () => deps.notebookApi.status(options.notebook) });
+    });
+
+  notebook.command("remove")
+    .description("Remove one notebook by exact id; requires explicit --force")
+    .requiredOption("--notebook <id>")
+    .option("--force")
+    .option("--json")
+    .action(async (options: { notebook: string; force?: boolean; json?: boolean }) => {
+      await executeCommand({ command: "notebook.remove", json: options.json, write: deps.write,
+        action: async () => {
+          if (!options.force) throw new SiyuanCliError("VALIDATION_MISSING_OPTION", "--force is required");
+          if (!/^\d{14}-[a-z0-9]{7}$/.test(options.notebook)) throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--notebook must be an exact SiYuan id");
+          return deps.notebookApi.remove(options.notebook);
+        } });
     });
 
   notebook

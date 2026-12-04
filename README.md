@@ -66,6 +66,20 @@ node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /abso
 
 Read-only acceptance cases should use independently verified facts. The runner records task calls/bytes/time separately from source-verification calls; it does not print note text or credentials. Keep personal cases/reports outside Git, e.g. ignored `docs/internal/`. It checks retrieval/evidence, not general agent answer quality. Other live scripts may mutate data; inspect them before use.
 
+Real kernel/notebook smoke tests explicitly opt in and reuse CLI profile configuration (no environment token required):
+
+```bash
+SIYUAN_LIVE_TESTS=1 npm test -- tests/test_full_e2e.spec.ts
+```
+
+For an authorized writable end-to-end run, use a fresh output directory:
+
+```bash
+node scripts/e2e-isolated.mjs --run --out-dir /absolute/path/fresh-run
+```
+
+It creates a uniquely named temporary notebook, waits for metadata readiness, writes known fixtures, verifies real CLI postconditions, and cleans only recorded test resources. The ownership manifest, call trace, and report remain for review. No global embedding settings or existing notebook data are changed.
+
 [Acceptance case schema](README.md#acceptance-case-schema) · [Controlled agent routing check](skills/siyuan-cli/evals/routing.md)
 
 ## Configuration

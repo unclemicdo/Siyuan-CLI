@@ -6,6 +6,7 @@ import { formatFailure, formatSuccess } from "../core/output.js";
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
 export interface AvApi {
+  removeUnused: (id: string) => Promise<unknown>;
   get: (id: string) => Promise<unknown>;
   render: (input: {
     id: string;
@@ -75,6 +76,20 @@ export interface AvCommandDeps {
 
 export function registerAvCommands(program: Command, deps: AvCommandDeps): void {
   const av = program.command("av");
+
+  av.command("remove-unused")
+    .description("Remove one explicitly selected unused database; no global cleanup")
+    .requiredOption("--id <id>")
+    .option("--force")
+    .option("--json")
+    .action(async (options: { id: string; force?: boolean; json?: boolean }) => {
+      await executeCommand({ command: "av.remove-unused", json: options.json, write: deps.write,
+        action: async () => {
+          if (!options.force) throw new SiyuanCliError("VALIDATION_MISSING_OPTION", "--force is required");
+          if (!/^\d{14}-[a-z0-9]{7}$/.test(options.id)) throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--id must be an exact SiYuan id");
+          return deps.avApi.removeUnused(options.id);
+        } });
+    });
 
   registerIdReadCommand(av, deps, {
     name: "get",

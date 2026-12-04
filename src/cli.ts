@@ -404,7 +404,9 @@ function createDefaultNotebookApi(createClient: () => SiyuanClient): NotebookApi
     list: async () => createClient().listNotebooks(),
     create: async (name: string) => createClient().createNotebook(name),
     open: async (notebook: string) => createClient().openNotebook(notebook),
-    close: async (notebook: string) => createClient().closeNotebook(notebook)
+    close: async (notebook: string) => createClient().closeNotebook(notebook),
+    remove: async (notebook: string) => createClient().removeNotebook(notebook),
+    status: async (notebook: string) => createClient().notebookStatus(notebook)
   };
 }
 
@@ -472,6 +474,7 @@ function createDefaultAttrApi(createClient: () => SiyuanClient): AttrApi {
 
 function createDefaultAvApi(createClient: () => SiyuanClient): AvApi {
   return {
+    removeUnused: (id) => createClient().removeUnusedAttributeView(id),
     get: async (id: string) => createClient().getAttributeView(id),
     render: async (input) => createClient().renderAttributeView(input),
     keys: async (id: string) => createClient().getAttributeViewKeysByAvID(id),
@@ -569,6 +572,7 @@ function createDefaultFileApi(createClient: () => SiyuanClient): FileApi {
 
 function createDefaultAssetApi(createClient: () => SiyuanClient): AssetApi {
   return {
+    removeUnused: (path) => createClient().removeUnusedAsset(path),
     upload: async (input) => createClient().uploadAsset(input)
   };
 }
@@ -649,10 +653,16 @@ function createDefaultWorkflowApi(createClient: () => SiyuanClient): WorkflowApi
     getChildBlocks: (id, signal) => createClient().getChildBlocks(id, signal),
     getBlockKramdowns: (ids, signal) => createClient().getBlockKramdowns(ids, signal),
     getHPathByID: (id, signal) => createClient().getHPathByID(id, signal),
-    resolvePath: async (path: string) => resolvePathByHPath(createClient, path),
+    resolvePath: async (path: string, notebook?: string) => resolvePathByHPath(createClient, path, notebook),
     createDoc: async (input) => {
+      const notebooks = await listNotebookRecords(createClient());
+      const parsed = splitNotebookQualifiedPath(input.path, notebooks);
+      if (parsed.notebookId && parsed.notebookId !== input.notebook) {
+        throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "Qualified path conflicts with --notebook");
+      }
       const result = await createClient().createDoc({
         ...input,
+        path: parsed.hpath,
         markdown: input.markdown ?? ""
       });
       return normalizeIdResult(result, "workflow.doc-upsert");
@@ -753,7 +763,9 @@ function bindNotebookApi(
     list: notebookApi.list?.bind(notebookApi) ?? fallback.list,
     create: notebookApi.create?.bind(notebookApi) ?? fallback.create,
     open: notebookApi.open?.bind(notebookApi) ?? fallback.open,
-    close: notebookApi.close?.bind(notebookApi) ?? fallback.close
+    close: notebookApi.close?.bind(notebookApi) ?? fallback.close,
+    remove: notebookApi.remove?.bind(notebookApi) ?? fallback.remove,
+    status: notebookApi.status?.bind(notebookApi) ?? fallback.status
   };
 }
 
@@ -797,6 +809,7 @@ function bindAttrApi(attrApi: Partial<AttrApi>, fallback: AttrApi): AttrApi {
 
 function bindAvApi(avApi: Partial<AvApi>, fallback: AvApi): AvApi {
   return {
+    removeUnused: avApi.removeUnused?.bind(avApi) ?? fallback.removeUnused,
     get: avApi.get?.bind(avApi) ?? fallback.get,
     render: avApi.render?.bind(avApi) ?? fallback.render,
     keys: avApi.keys?.bind(avApi) ?? fallback.keys,
@@ -837,6 +850,7 @@ function bindFileApi(fileApi: Partial<FileApi>, fallback: FileApi): FileApi {
 
 function bindAssetApi(assetApi: Partial<AssetApi>, fallback: AssetApi): AssetApi {
   return {
+    removeUnused: assetApi.removeUnused?.bind(assetApi) ?? fallback.removeUnused,
     upload: assetApi.upload?.bind(assetApi) ?? fallback.upload
   };
 }
@@ -940,17 +954,22 @@ function bindEmbeddingApi(
 
 async function resolvePathByHPath(
   createClient: () => SiyuanClient,
-  path: string
+  path: string,
+  notebook?: string
 ): Promise<{ id: string } | null> {
   const client = createClient();
   const notebooks = await listNotebookRecords(client);
   const pathInfo = splitNotebookQualifiedPath(path, notebooks);
+  if (notebook && pathInfo.notebookId && notebook !== pathInfo.notebookId) {
+    throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "Qualified path conflicts with --notebook");
+  }
+  const scope = notebook ?? pathInfo.notebookId;
 
   // Prefer the public filetree APIs over SQL for path→id resolution.
-  if (pathInfo.notebookId) {
+  if (scope) {
     const byOfficial = await resolveViaOfficialPathApis(
       client,
-      pathInfo.notebookId,
+      scope,
       pathInfo.hpath,
       pathInfo.segments
     );
@@ -971,10 +990,11 @@ async function resolvePathByHPath(
     }
   }
 
-  for (const candidate of candidateHPaths(path)) {
+  for (const candidate of scope ? [pathInfo.hpath] : candidateHPaths(path)) {
     const stmt =
       "SELECT id FROM blocks " +
       `WHERE type = 'd' AND hpath = ${quoteSqlString(candidate)} ` +
+      (scope ? `AND box = ${quoteSqlString(scope)} ` : "") +
       "ORDER BY updated DESC LIMIT 1";
     const rows = await client.querySql(stmt);
 
