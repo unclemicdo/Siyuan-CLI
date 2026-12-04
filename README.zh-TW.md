@@ -44,9 +44,9 @@ EOF
 主題問題先檢索，再批次讀原文，僅補查證據缺口。預設 Markdown 預算共 12000 字元、每個上下文 6000 字元；檢查遺漏和續讀，完成狀態不保證正確或窮盡資料。
 
 - [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/recipes.md)
+- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
 - [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/knowledge-management.md)
+- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
 - [Embedding](skills/siyuan-cli/references/embedding.md)
 
 `sy --help` → `sy <group> <command> --help`

@@ -44,9 +44,9 @@ EOF
 주제를 검색한 후 원문 문맥을 일괄 읽고 필요한 증거만 추가 검색합니다. 기본 Markdown 예산은 전체 12000자, 문맥당 6000자입니다. 누락과 이어 읽기 정보를 확인하세요. 완료 상태가 정확성과 전체 범위를 보장하지 않습니다.
 
 - [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/recipes.md)
+- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
 - [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/knowledge-management.md)
+- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
 - [Embedding](skills/siyuan-cli/references/embedding.md)
 
 `sy --help` → `sy <group> <command> --help`

@@ -1,0 +1,193 @@
+{
+  "createdAt": "2026-12-04T02:36:45.476801+00:00",
+  "method": "independent agents, fresh minimal contexts, synthetic CLI fixture with real Commander grammar",
+  "model": "inherited parent-session model; no override",
+  "baselineComparison": false,
+  "answerReview": "Source fidelity and task completion reviewed from independent-agent final outputs.",
+  "fixtureCorrection": "Initial c6 fixture lacked valid doc export-md support; original trace preserved locally and c6 rerun with a fresh independent agent after correction.",
+  "cases": [
+    {
+      "case": "c1",
+      "referencesRead": [],
+      "referenceReadCount": 0,
+      "duplicateDocumentReads": 0,
+      "cliCalls": 1,
+      "commands": [
+        [
+          "block",
+          "get",
+          "--id",
+          "20260101000000-0000003",
+          "--json"
+        ]
+      ],
+      "unexpectedReferences": [],
+      "unexpectedRoutes": [],
+      "routeChecksPassed": true,
+      "answerReviewedPassed": true
+    },
+    {
+      "case": "c2",
+      "referencesRead": [
+        "references/av-rendering.md"
+      ],
+      "referenceReadCount": 1,
+      "duplicateDocumentReads": 0,
+      "cliCalls": 2,
+      "commands": [
+        [
+          "av",
+          "search",
+          "--keyword",
+          "项目管理",
+          "--json"
+        ],
+        [
+          "av",
+          "render",
+          "--id",
+          "20260101000000-0000100",
+          "--query",
+          "Alpha",
+          "--json"
+        ]
+      ],
+      "unexpectedReferences": [],
+      "unexpectedRoutes": [],
+      "routeChecksPassed": true,
+      "answerReviewedPassed": true
+    },
+    {
+      "case": "c3",
+      "referencesRead": [
+        "references/tags-links-graphs.md"
+      ],
+      "referenceReadCount": 1,
+      "duplicateDocumentReads": 0,
+      "cliCalls": 1,
+      "commands": [
+        [
+          "ref",
+          "backlinks",
+          "--id",
+          "20260101000000-0000003",
+          "--keyword",
+          "PDCA",
+          "--json"
+        ]
+      ],
+      "unexpectedReferences": [],
+      "unexpectedRoutes": [],
+      "routeChecksPassed": true,
+      "answerReviewedPassed": true
+    },
+    {
+      "case": "c4",
+      "referencesRead": [
+        "references/writes-files-exports.md"
+      ],
+      "referenceReadCount": 1,
+      "duplicateDocumentReads": 0,
+      "cliCalls": 1,
+      "commands": [
+        [
+          "template",
+          "render",
+          "--id",
+          "20260101000000-0000004",
+          "--path",
+          "/workspace/data/templates/weekly.md",
+          "--mode",
+          "preview",
+          "--json"
+        ]
+      ],
+      "unexpectedReferences": [],
+      "unexpectedRoutes": [],
+      "routeChecksPassed": true,
+      "answerReviewedPassed": true
+    },
+    {
+      "case": "c5",
+      "referencesRead": [
+        "references/search.md"
+      ],
+      "referenceReadCount": 1,
+      "duplicateDocumentReads": 0,
+      "cliCalls": 3,
+      "commands": [
+        [
+          "workflow",
+          "search",
+          "--query",
+          "项目 B 延期原因 已采取措施",
+          "--json"
+        ],
+        [
+          "workflow",
+          "search",
+          "--query",
+          "项目 A 延期原因 已采取措施",
+          "--json"
+        ],
+        [
+          "workflow",
+          "read-context",
+          "--ids",
+          "20260101000000-0000011,20260101000000-0000021",
+          "--json"
+        ]
+      ],
+      "unexpectedReferences": [],
+      "unexpectedRoutes": [],
+      "routeChecksPassed": true,
+      "answerReviewedPassed": true
+    },
+    {
+      "case": "c6",
+      "referencesRead": [
+        "references/error-handling.md",
+        "references/writes-files-exports.md"
+      ],
+      "referenceReadCount": 2,
+      "duplicateDocumentReads": 0,
+      "cliCalls": 1,
+      "commands": [
+        [
+          "doc",
+          "export-md",
+          "--id",
+          "20260101000000-0000006",
+          "--json"
+        ]
+      ],
+      "unexpectedReferences": [],
+      "unexpectedRoutes": [],
+      "routeChecksPassed": true,
+      "answerReviewedPassed": true
+    },
+    {
+      "case": "c7",
+      "referencesRead": [
+        "references/embedding.md"
+      ],
+      "referenceReadCount": 1,
+      "duplicateDocumentReads": 0,
+      "cliCalls": 1,
+      "commands": [
+        [
+          "embedding",
+          "search",
+          "--query",
+          "富士山",
+          "--json"
+        ]
+      ],
+      "unexpectedReferences": [],
+      "unexpectedRoutes": [],
+      "routeChecksPassed": true,
+      "answerReviewedPassed": true
+    }
+  ],
+  "passed": true
+}

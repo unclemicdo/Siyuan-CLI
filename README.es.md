@@ -44,9 +44,9 @@ EOF
 Busque temas concretos, lea contexto original en lote y complete lagunas de evidencia. Presupuesto Markdown: 12000 caracteres en total, 6000 por contexto. Revise omisiones y continuación; un estado completo no garantiza exactitud ni cobertura exhaustiva.
 
 - [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/recipes.md)
+- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
 - [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/knowledge-management.md)
+- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
 - [Embedding](skills/siyuan-cli/references/embedding.md)
 
 `sy --help` → `sy <group> <command> --help`

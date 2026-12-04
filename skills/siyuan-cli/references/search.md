@@ -57,4 +57,4 @@ sy search block --query "meeting OR minutes" --method query --json
 - `--method` accepts `keyword` (default), `query`, `regex`, `sql`; semantic-only search is `embedding search`, not `--method semantic` or kernel method 4.
 - `--notebook` maps to kernel `paths`. In this primitive, omitted `--types` / grouping / ordering can inherit UI preferences; pass explicit filters when required. `--search-hpath` includes title matching; `--page` / `--page-size` paginate.
 - Regex is prevalidated. `--method sql` accepts one `SELECT` but the kernel may silently return empty for partial projections; use `SELECT *` there, or preferably `sql query --stmt` for arbitrary read-only projections/aggregates.
-- After recent writes, `sql flush` makes dependent keyword/SQL reads observe the index. See [recovery](error-handling.md) for diagnosed failures.
+- For index visibility after writes, use [write recovery and visibility](writes-files-exports.md#write-recovery-and-visibility). For other diagnosed failures, see [recovery](error-handling.md).

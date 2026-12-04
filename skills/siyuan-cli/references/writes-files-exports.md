@@ -29,6 +29,10 @@ If resolution returns `null`, append must stop. Create only if the task authoriz
 
 `block update`, `prepend`, `insert-before`, and `insert-after` also accept stdin. `append` / `prepend` require a container parent (document, list item, quote, etc.); `update` must preserve valid nesting. To read or change a known block, use `block get` / `block update`, not an invented `path block-kramdown` command.
 
+## Write recovery and visibility
+
+After a successful write, call `sql flush --json` once before SQL or keyword reads that must observe it. If a multi-step operation or input cleanup fails, inspect target state and per-item results before retrying: earlier mutations may already have succeeded. A cleanup failure is not a rollback.
+
 ## Files as content inputs
 
 | Command | Input-file flag |

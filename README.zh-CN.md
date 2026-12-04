@@ -44,9 +44,9 @@ EOF
 主题和综合问题先聚焦检索，再批量读取原文，只针对具体缺口补搜。上下文 Markdown 预算默认总计 12000 字符、每个上下文 6000 字符。检查遗漏、错误和续读位置；完成状态不表示答案正确或资料穷尽。
 
 - [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/recipes.md)
+- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
 - [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/knowledge-management.md)
+- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
 - [Embedding](skills/siyuan-cli/references/embedding.md)
 
 `sy --help` → `sy <group> <command> --help`
@@ -66,7 +66,7 @@ node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /abso
 
 只读实体验收以独立确认的原文事实为基准，分别记录任务调用、字节、耗时和额外校验调用，不打印原文或凭证。个人用例及报告放在 Git 忽略的 `docs/internal/` 或仓库外。它检查检索取证，不等同于通用 agent 回答质量评测。其他实体验收脚本可能写数据，先核对范围。
 
-[Acceptance case schema](README.md#acceptance-case-schema)
+[Acceptance case schema](README.md#acceptance-case-schema) · [Controlled agent routing check](skills/siyuan-cli/evals/routing.md)
 
 ## 致谢与许可
 

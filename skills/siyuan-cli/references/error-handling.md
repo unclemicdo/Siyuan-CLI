@@ -12,17 +12,13 @@ Inspect `error.code` and `error.details` first. Choose the relevant row; there i
 | `VALIDATION_INVALID_OPTION`, unknown option/command | Inspect the specific `--help`; check spelling and linked-build freshness. |
 | `VALIDATION_MISSING_INPUT`, `VALIDATION_CONFLICTING_OPTIONS`, `VALIDATION_INVALID_JSON` | Supply stdin/file content, remove conflicting inputs, or correct JSON. |
 | `VALIDATION_FILE_READ_FAILED` | Check whether the named file exists and is readable by the CLI. If a generated `/tmp`/`$TMPDIR` file is invisible, recreate it at a verified current-directory absolute path or use stdin. Do not presume every file error is sandboxing. |
-| `VALIDATION_FILE_DELETE_FAILED` | The write may already have succeeded. Verify the target before retrying; repeating an append may duplicate content. Clean only the intended disposable file. |
-| `VALIDATION_MISSING_OPTION`, `VALIDATION_UNSUPPORTED_OPTION` | Supply the required supported flag; `--force` does not grant authorization. Sprig rendering rejects `--var` / `--vars`. |
+| `VALIDATION_FILE_DELETE_FAILED` | Use [write recovery](writes-files-exports.md#write-recovery-and-visibility) before repeating a mutation; cleanup did not roll it back. |
+| `VALIDATION_MISSING_OPTION`, `VALIDATION_UNSUPPORTED_OPTION` | Inspect the specific command contract; for unsupported template variables use [templates](writes-files-exports.md#templates). Authorization boundaries remain in SKILL.md. |
 | `EMBEDDING_TEST_FAILED`, `EMBEDDING_CONFIG_INVALID` | Use [embedding.md](embedding.md) for provider/key/index-specific diagnosis; do not change configuration automatically. |
-| `SEARCH_ALL_ENGINES_FAILED` | Inspect `error.details.engines`. Both failed; this is not “no information exists.” |
-| Search `status: degraded` or an engine timeout | Continue with usable results; retry/diagnose the missing engine only if needed for the question. |
-| `SEARCH_STAT_TIMEOUT` or unknown `confidence` | Results can still be used; do not claim known index coverage. |
-| `READ_CONTEXT_ALL_FAILED` | Inspect per-target `error.details.errors`; correct stale ids or the underlying API problem. |
-| `READ_CONTEXT_CHANGED` | The continuation revision is stale. Restart that block at offset 0. |
-| Context `status: partial` | Inspect errors, `uncoveredIds`, omissions, and continuation. Read missing material only as needed; do not restart every successful read. |
-| `EXPORT_RESOURCES_NOT_FOUND` | The document has no referenced assets; no transport retry is needed. |
+| `SEARCH_ALL_ENGINES_FAILED`, degraded/timeout/unknown index signals | Follow [search result signals](search.md#hybrid-search-controls-and-result-signals); use surviving evidence when available. |
+| `READ_CONTEXT_ALL_FAILED`, `READ_CONTEXT_CHANGED`, partial context | Follow [context recovery and continuation](search.md#batch-context-and-continuation), using per-target diagnostics. |
+| `EXPORT_RESOURCES_NOT_FOUND` | Use the [export boundary](writes-files-exports.md#files-assets-and-export-boundaries); retrying transport does not create missing references. |
 
-For successful mutations followed by stale SQL/keyword results, call `sql flush --json` once before the dependent read. For failed multi-step/batch writes, inspect existing state and per-item results before repeating them.
+For stale reads or a failed multi-step mutation, use [write recovery and visibility](writes-files-exports.md#write-recovery-and-visibility).
 
-Specialized command contracts live with their task: [search](search.md), [AV](av-rendering.md), [templates/files](recipes.md), [tags/refs/graphs](knowledge-management.md). Ask for user input when a target or required authorization is unresolved, or when service recovery requires their action; a failure alone is not a reason to ask before continuing independent work.
+Specialized command contracts live with their task: [search](search.md), [AV](av-rendering.md), [templates/files](writes-files-exports.md), [tags/refs/graphs](tags-links-graphs.md). Ask for user input when a target or required authorization is unresolved, or when service recovery requires their action; a failure alone is not a reason to ask before continuing independent work.

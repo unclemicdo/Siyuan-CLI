@@ -44,9 +44,9 @@ EOF
 For topic/composite questions, search focused topics, batch-read source context, then fill concrete evidence gaps. Context budgets default to 12000 Markdown characters total and 6000 per context. Inspect omissions, errors and continuation; complete status does not guarantee answer correctness or exhaustive recall.
 
 - [Search and evidence](skills/siyuan-cli/references/search.md)
-- [Writes, templates, files](skills/siyuan-cli/references/recipes.md)
+- [Writes, templates, files](skills/siyuan-cli/references/writes-files-exports.md)
 - [AV databases](skills/siyuan-cli/references/av-rendering.md)
-- [Tags, references, graphs](skills/siyuan-cli/references/knowledge-management.md)
+- [Tags, references, graphs](skills/siyuan-cli/references/tags-links-graphs.md)
 - [Embedding](skills/siyuan-cli/references/embedding.md)
 
 `sy --help` → `sy <group> <command> --help`
@@ -66,7 +66,7 @@ node scripts/acceptance-search.mjs --cases /absolute/path/cases.json --out /abso
 
 Read-only acceptance cases should use independently verified facts. The runner records task calls/bytes/time separately from source-verification calls; it does not print note text or credentials. Keep personal cases/reports outside Git, e.g. ignored `docs/internal/`. It checks retrieval/evidence, not general agent answer quality. Other live scripts may mutate data; inspect them before use.
 
-[Acceptance case schema](README.md#acceptance-case-schema)
+[Acceptance case schema](README.md#acceptance-case-schema) · [Controlled agent routing check](skills/siyuan-cli/evals/routing.md)
 
 ## Configuration
 
