@@ -132,6 +132,8 @@ Discover flags with `sy --help` and `sy workflow read-context --help`.
 
 Build, tests, live acceptance, and contribution guidance: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+[Release notes](CHANGELOG.md)
+
 ## Acknowledgements and license
 
 [SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)

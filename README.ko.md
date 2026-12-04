@@ -132,6 +132,8 @@ EOF
 
 빌드, 테스트, 실환경 검증, 기여 안내: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+[릴리스 노트](CHANGELOG.md)
+
 ## 감사의 말 및 라이선스
 
 [SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)

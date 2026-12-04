@@ -132,6 +132,8 @@ Consulta los comandos y sus opciones con `sy --help` y `sy workflow read-context
 
 Compilación, pruebas, aceptación real y contribuciones: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+[Notas de versión](CHANGELOG.md)
+
 ## Agradecimientos y licencia
 
 [SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)

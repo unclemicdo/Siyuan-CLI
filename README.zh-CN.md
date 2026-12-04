@@ -132,6 +132,8 @@ EOF
 
 构建、测试、真实验收与贡献说明：[CONTRIBUTING.md](CONTRIBUTING.md)。
 
+[版本变更](CHANGELOG.md)
+
 ## 致谢与许可
 
 [SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)

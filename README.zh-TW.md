@@ -132,6 +132,8 @@ EOF
 
 建置、測試、真實驗收與貢獻說明：[CONTRIBUTING.md](CONTRIBUTING.md)。
 
+[版本變更](CHANGELOG.md)
+
 ## 致謝與授權
 
 [SiYuan](https://github.com/siyuan-note/siyuan) · [API](https://github.com/siyuan-note/siyuan/blob/master/docs/API.md) · [MIT](./LICENSE)
