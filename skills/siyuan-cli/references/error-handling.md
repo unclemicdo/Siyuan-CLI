@@ -4,6 +4,8 @@ Inspect `error.code` and `error.details` first. Choose the relevant row; there i
 
 | Signal | Next action |
 | --- | --- |
+| `CONFIG_INSECURE_HTTP` | Use HTTPS. Only for a known trusted encrypted tunnel, explicitly configure `SIYUAN_ALLOW_INSECURE_HTTP=1` or profile `allowInsecureHttp:true`; do not silently weaken transport. |
+| `FILE_UNSAFE_PATH` | Managed storage rejected a name, link, ownership, or directory boundary. Use a new regular managed file; do not retry with `--overwrite` to bypass it. |
 | `CONFIG_MISSING_TOKEN`, `CONFIG_INVALID_*` | Check the existing profile/environment configuration. Tokens belong in configuration, not a guessed `--token` flag. Test `system version` once after correction. |
 | `API_NETWORK_ERROR` | Check reachability and configured kernel target/timeout. Repeating alternate queries cannot repair a refused connection. |
 | `API_RESPONSE_ERROR` | Inspect endpoint and `response_code`; distinguish invalid input, permissions, and kernel compatibility. Do not assume every API error is a network failure. |

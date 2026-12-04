@@ -30,7 +30,11 @@ export function resolveManagedPath(scope: ManagedFileScope, name: string): strin
   return join(getManagedRoot(), MANAGED_SCOPE_DIRECTORIES[scope], safeName);
 }
 
+export function getTempRoot(): string {
+  return join(tmpdir(), `sy-cli-${process.getuid?.() ?? "user"}`);
+}
+
 export function resolveTempPath(scope: TempFileScope, name: string): string {
   const safeName = assertSafeManagedFileName(name);
-  return join(tmpdir(), "sy-cli", scope, safeName);
+  return join(getTempRoot(), scope, safeName);
 }

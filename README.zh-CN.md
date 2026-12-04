@@ -17,7 +17,7 @@ export SIYUAN_TOKEN=your-token
 sy system version --json
 ```
 
-[Configuration / profiles](README.md#configuration)
+[配置、连接安全与密钥输入](README.md#configuration)
 
 ## Agent skill
 

@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { SiyuanCliError } from "../core/errors.js";
 import { formatFailure, formatSuccess } from "../core/output.js";
+import { readTextFile } from "../utils/text-input.js";
 
 export interface SemanticSearchInput {
   query: string;
@@ -81,7 +82,8 @@ export function registerEmbeddingCommands(
     .option("--disable")
     .option("--api-base-url <url>")
     .option("--model <name>")
-    .option("--api-key <key>")
+    .option("--api-key <key>", "Legacy inline key; prefer --api-key-file or SIYUAN_EMBEDDING_API_KEY")
+    .option("--api-key-file <path>", "Read the key from a private local file")
     .option("--api-timeout <seconds>")
     .option("--dimensions <n>")
     .option("--concurrency <n>")
@@ -95,6 +97,7 @@ export function registerEmbeddingCommands(
         apiBaseUrl?: string;
         model?: string;
         apiKey?: string;
+        apiKeyFile?: string;
         apiTimeout?: string;
         dimensions?: string;
         concurrency?: string;
@@ -111,7 +114,7 @@ export function registerEmbeddingCommands(
               disable: options.disable,
               baseUrl: options.apiBaseUrl,
               model: options.model,
-              apiKey: options.apiKey,
+              apiKey: resolveEmbeddingKey(options),
               timeout: parseOptionalInt(options.apiTimeout, "--api-timeout", {
                 min: 1
               }),
@@ -242,6 +245,16 @@ export function registerEmbeddingCommands(
         write: deps.write
       });
     });
+}
+
+function resolveEmbeddingKey(options: { apiKey?: string; apiKeyFile?: string }): string | undefined {
+  if (options.apiKey !== undefined && options.apiKeyFile !== undefined) {
+    throw new SiyuanCliError("VALIDATION_CONFLICTING_OPTIONS", "Use either --api-key or --api-key-file");
+  }
+  const value = options.apiKeyFile !== undefined ? readTextFile(options.apiKeyFile).trim() :
+    options.apiKey ?? process.env.SIYUAN_EMBEDDING_API_KEY;
+  if (value !== undefined && !value.trim()) throw new SiyuanCliError("EMBEDDING_CONFIG_INVALID", "Embedding API key input must not be empty");
+  return value?.trim();
 }
 
 async function setEmbedding(

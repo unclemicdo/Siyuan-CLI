@@ -20,4 +20,6 @@ jobs:
       - run: npm ci
       - run: npm install -g npm@latest
       - run: npm test
+      - run: npm run check:public
+      - run: npm audit --audit-level=moderate
       - run: npm publish --provenance

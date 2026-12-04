@@ -69,12 +69,12 @@ Neither template command supports CLI variable injection through `--var` / `--va
 | --- | --- |
 | Store agent report/cache/export content | `file put-report`, `put-cache`, `put-export` with `--name`; stdin or file input |
 | Read/list those artifacts | `file get --scope <scope> --name <name>` / `file list --scope <scope>` |
-| Short-lived staging | `file stage-put` / `stage-get --name`; staging lives under `$TMPDIR/sy-cli/staging` |
+| Short-lived staging | `file stage-put` / `stage-get --name`; staging lives under `$TMPDIR/sy-cli-<uid>/staging` |
 | Ingest a local asset | `asset upload --file <absolute-path>`; reuse the returned asset path in note content |
 | Export document Markdown | `doc export-md --id <document-id>`; content is in `data.content` |
 | Export referenced assets | `export resources --id <document-or-block-id>`; resolves the root and exports only that tree's referenced assets |
 
-Managed `file` scopes are `cache`, `export`, `report`, stored under `~/.cache/sy-cli/{cache,exports,reports}` (or `$XDG_CACHE_HOME/sy-cli/...`). They are not arbitrary filesystem or SiYuan workspace access. `file remove` requires `--force`. A document without referenced assets yields `EXPORT_RESOURCES_NOT_FOUND`, not a transport failure.
+Managed `file` scopes are `cache`, `export`, `report`, stored under `~/.cache/sy-cli/{cache,exports,reports}` (or `$XDG_CACHE_HOME/sy-cli/...`). Directories/files use owner-only permissions (`0700`/`0600`); symbolic/hard links are rejected. Writes publish atomically, and replacing existing content requires `--overwrite`. These safeguards do not sandbox malicious processes running as the same OS user. They are not arbitrary filesystem or SiYuan workspace access. `file remove` requires `--force`. A document without referenced assets yields `EXPORT_RESOURCES_NOT_FOUND`, not a transport failure.
 
 ```bash
 sy file put-report --name review.md --json <<'EOF'

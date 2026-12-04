@@ -15,6 +15,7 @@ interface ConfigFileShape {
       baseUrl?: string;
       token?: string;
       timeout?: number;
+      allowInsecureHttp?: boolean;
     }
   >;
 }
@@ -77,6 +78,16 @@ export function resolveConfig(input: ResolveConfigInput = {}): SiyuanConfig {
       "CONFIG_INVALID_BASE_URL",
       "SiYuan base URL must be a valid http(s) URL"
     );
+  }
+
+  if (parsedBaseUrl.username || parsedBaseUrl.password || parsedBaseUrl.search || parsedBaseUrl.hash) {
+    throw new SiyuanCliError("CONFIG_INVALID_BASE_URL", "Base URL must not contain credentials, query parameters, or a fragment");
+  }
+  const host = parsedBaseUrl.hostname;
+  const loopback = host === "localhost" || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
+  if (parsedBaseUrl.protocol === "http:" && !loopback &&
+      env.SIYUAN_ALLOW_INSECURE_HTTP !== "1" && profileConfig?.allowInsecureHttp !== true) {
+    throw new SiyuanCliError("CONFIG_INSECURE_HTTP", "Remote connections require HTTPS. For a trusted encrypted tunnel only, explicitly set SIYUAN_ALLOW_INSECURE_HTTP=1 or profile allowInsecureHttp:true");
   }
 
   return {

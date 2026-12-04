@@ -1,6 +1,5 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createManagedFileApi } from "./services/managed-files.js";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
 import { Command } from "commander";
 
 const require = createRequire(import.meta.url);
@@ -518,65 +517,7 @@ function createDefaultTemplateApi(createClient: () => SiyuanClient): TemplateApi
 
 function createDefaultFileApi(createClient: () => SiyuanClient): FileApi {
   void createClient;
-
-  return {
-    put: async (input) => {
-      await mkdir(dirname(input.path), { recursive: true });
-      const exists = await pathExists(input.path);
-      if (exists && !input.overwrite) {
-        throw new SiyuanCliError("FILE_EXISTS", "Managed file already exists", {
-          path: input.path
-        });
-      }
-
-      await writeFile(input.path, input.content, "utf8");
-      return {
-        path: input.path,
-        bytes: Buffer.byteLength(input.content, "utf8"),
-        overwritten: exists
-      };
-    },
-    get: async (path) => {
-      try {
-        const content = await readFile(path, "utf8");
-        return { path, content };
-      } catch (error) {
-        throw toFileNotFoundError(path, error);
-      }
-    },
-    list: async (path) => {
-      await mkdir(path, { recursive: true });
-      const entries = await readdir(path, { withFileTypes: true });
-      const results = await Promise.all(
-        entries
-          .filter((entry) => entry.isFile())
-          .map(async (entry) => {
-            const entryPath = `${path}/${entry.name}`;
-            const info = await stat(entryPath);
-            return {
-              name: entry.name,
-              path: entryPath,
-              size: info.size,
-              modifiedAt: info.mtime.toISOString()
-            };
-          })
-      );
-      return results.sort((a, b) => a.name.localeCompare(b.name));
-    },
-    remove: async (input) => {
-      try {
-        await rm(input.path, { force: false });
-      } catch (error) {
-        throw toFileNotFoundError(input.path, error);
-      }
-
-      return {
-        removed: true,
-        path: input.path,
-        force: true
-      };
-    }
-  };
+  return createManagedFileApi();
 }
 
 function createDefaultAssetApi(createClient: () => SiyuanClient): AssetApi {
@@ -1228,21 +1169,6 @@ function extractStringField(value: unknown, field: string): string | null {
   return null;
 }
 
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function toFileNotFoundError(path: string, error: unknown): SiyuanCliError {
-  return new SiyuanCliError("FILE_NOT_FOUND", "Managed file not found", {
-    path,
-    message: error instanceof Error ? error.message : String(error)
-  });
-}
 
 function normalizeIdResult(value: unknown, command: string): { id: string } {
   if (typeof value === "string") {

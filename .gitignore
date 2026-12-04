@@ -2,5 +2,16 @@ node_modules
 dist
 .DS_Store
 .env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+config.local.json
+credentials.json
+*.tgz
 docs/internal
 data/.sy-cli/

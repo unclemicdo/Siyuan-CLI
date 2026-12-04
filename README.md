@@ -101,6 +101,12 @@ Use environment variables above or `~/.config/siyuan-cli/config.json` (`$XDG_CON
 
 Root flags `--base-url`, `--timeout`, `--profile` go before the subcommand. Values resolve as flags → environment → selected profile → defaults; token has no root CLI flag. Environment names: `SIYUAN_BASE_URL`, `SIYUAN_TOKEN`, `SIYUAN_TIMEOUT`, `SIYUAN_PROFILE`. `prepare` builds during local install/link and packaging.
 
+Remote connections require HTTPS; loopback HTTP remains supported. For a trusted encrypted tunnel, explicitly set `SIYUAN_ALLOW_INSECURE_HTTP=1` or `allowInsecureHttp:true` in the selected profile. URLs containing credentials, query parameters, or fragments are rejected. Requests do not follow redirects and JSON responses are limited to 32 MiB.
+
+Keep configuration files private (mode `0600`). For embedding keys, prefer `SIYUAN_EMBEDDING_API_KEY` or `embedding set --api-key-file <private-file>`; inline keys can appear in shell history and process arguments. Managed storage creates owner-only directories/files (`0700`/`0600`), rejects links, and uses atomic writes. It is not a sandbox against malicious processes running as the same user.
+
+Before publishing, run `npm run check:public`, `npm audit`, and inspect `npm pack --dry-run`. The publication guard checks current tracked artifacts; it does not remove historical paths or author email addresses. Never publish local `docs/internal/` acceptance data.
+
 ## Acceptance case schema
 
 Expected facts must be checked independently before using them as acceptance criteria:

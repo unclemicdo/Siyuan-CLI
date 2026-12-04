@@ -46,7 +46,7 @@ describe("core contracts", () => {
         token: "flag-token"
       } as never,
       env: {
-        SIYUAN_BASE_URL: "http://env.local:6806",
+        SIYUAN_BASE_URL: "https://env.local:6806",
         SIYUAN_TOKEN: "env-token",
         SIYUAN_TIMEOUT: "15000"
       }
@@ -60,13 +60,13 @@ describe("core contracts", () => {
   it("resolves config from environment when flags are omitted", () => {
     const result = resolveConfig({
       env: {
-        SIYUAN_BASE_URL: "http://env.local:6806",
+        SIYUAN_BASE_URL: "https://env.local:6806",
         SIYUAN_TOKEN: "env-token",
         SIYUAN_TIMEOUT: "12000"
       }
     });
 
-    expect(result.baseUrl).toBe("http://env.local:6806");
+    expect(result.baseUrl).toBe("https://env.local:6806");
     expect(result.token).toBe("env-token");
     expect(result.timeout).toBe(12000);
   });
@@ -80,7 +80,7 @@ describe("core contracts", () => {
         defaultProfile: "local",
         profiles: {
           local: {
-            baseUrl: "http://config.local:6806",
+            baseUrl: "https://config.local:6806",
             token: "config-token",
             timeout: 18000
           }
@@ -93,7 +93,7 @@ describe("core contracts", () => {
       configFilePath: configPath
     });
 
-    expect(result.baseUrl).toBe("http://config.local:6806");
+    expect(result.baseUrl).toBe("https://config.local:6806");
     expect(result.token).toBe("config-token");
     expect(result.timeout).toBe(18000);
     expect(result.profile).toBe("local");
@@ -110,7 +110,7 @@ describe("core contracts", () => {
         defaultProfile: "local",
         profiles: {
           local: {
-            baseUrl: "http://config.local:6806",
+            baseUrl: "https://config.local:6806",
             token: "config-token",
             timeout: 18000
           }
@@ -127,7 +127,7 @@ describe("core contracts", () => {
       configFilePath: configPath
     });
 
-    expect(result.baseUrl).toBe("http://config.local:6806");
+    expect(result.baseUrl).toBe("https://config.local:6806");
     expect(result.token).toBe("config-token");
     expect(result.timeout).toBe(18000);
 
@@ -143,12 +143,12 @@ describe("core contracts", () => {
         defaultProfile: "local",
         profiles: {
           local: {
-            baseUrl: "http://config.local:6806",
+            baseUrl: "https://config.local:6806",
             token: "config-token",
             timeout: 18000
           },
           docker: {
-            baseUrl: "http://docker.local:6806",
+            baseUrl: "https://docker.local:6806",
             token: "docker-token",
             timeout: 22000
           }
@@ -162,7 +162,7 @@ describe("core contracts", () => {
       configFilePath: configPath
     });
 
-    expect(result.baseUrl).toBe("http://docker.local:6806");
+    expect(result.baseUrl).toBe("https://docker.local:6806");
     expect(result.token).toBe("docker-token");
     expect(result.timeout).toBe(22000);
     expect(result.profile).toBe("docker");

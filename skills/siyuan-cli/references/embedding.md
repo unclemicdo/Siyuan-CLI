@@ -31,3 +31,5 @@ Do not run every diagnostic for each query. Inspect a specific signal: `stat` fo
 - The CLI merges `ai.embedding` into the existing full `ai` configuration before saving. Do not invent a partial raw-HTTP update or manually overwrite other settings.
 
 `embedding test` converts kernel `matched !== true` (even with kernel `code=0`) into `EMBEDDING_TEST_FAILED`, exit 1. Use [recovery](error-handling.md) to distinguish model failure from missing CLI configuration.
+
+For real provider keys, prefer `SIYUAN_EMBEDDING_API_KEY` or `embedding set --api-key-file <private-file>` (trimmed UTF-8, never echoed). The legacy inline `--api-key` remains for compatibility and dummy local keys; real inline keys can enter shell history/process arguments. Do not combine `--api-key` with `--api-key-file`.

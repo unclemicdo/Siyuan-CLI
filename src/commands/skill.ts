@@ -1,12 +1,6 @@
 import { Command } from "commander";
-import {
-  cpSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  rmSync,
-  symlinkSync
-} from "node:fs";
+import { existsSync } from "node:fs";
+import { installBundledSkill } from "../services/skill-install.js";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,8 +8,6 @@ import { fileURLToPath } from "node:url";
 export interface SkillCommandDeps {
   write: (value: string) => boolean;
 }
-
-type InstallMode = "link" | "copy";
 
 interface InstallOptions {
   targetDir?: string;
@@ -67,41 +59,8 @@ function installSkill(options: InstallOptions, deps: SkillCommandDeps): void {
     "siyuan-cli"
   );
 
-  if (!existsSync(sourceDir)) {
-    fail(`Skill source directory not found: ${sourceDir}`);
-  }
-
-  let mode: InstallMode;
-  if (options.mode === "link" || options.mode === "symlink") {
-    mode = "link";
-  } else if (options.mode === "copy") {
-    mode = "copy";
-  } else {
-    fail(`Unsupported mode: ${options.mode ?? "(empty)"}. Use link or copy.`);
-  }
-
-  const targetDir = resolveTargetDir(options.targetDir);
-  const targetPath = join(targetDir, "siyuan-cli");
-
-  if (existsSync(targetPath) || isSymlinkPath(targetPath)) {
-    if (!options.force) {
-      fail(
-        `Target already exists: ${targetPath}. Re-run with --force to replace it.`
-      );
-    }
-
-    rmSync(targetPath, { recursive: true, force: true });
-  }
-
-  mkdirSync(targetDir, { recursive: true });
-
-  if (mode === "link") {
-    symlinkSync(sourceDir, targetPath, "dir");
-  } else {
-    cpSync(sourceDir, targetPath, { recursive: true });
-  }
-
-  deps.write(`${mode} installed: ${targetPath} -> ${sourceDir}\n`);
+  const result = installBundledSkill({ sourceDir, targetDir: resolveTargetDir(options.targetDir), mode: options.mode, force: options.force });
+  deps.write(`${result.mode} installed: ${result.targetPath} -> ${result.sourceDir}\n`);
 }
 
 function resolveTargetDir(explicitTargetDir?: string): string {
@@ -121,17 +80,4 @@ function resolveTargetDir(explicitTargetDir?: string): string {
   }
 
   return candidates[0];
-}
-
-function isSymlinkPath(path: string): boolean {
-  try {
-    return lstatSync(path).isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-
-function fail(message: string): never {
-  process.stderr.write(`${message}\n`);
-  process.exit(1);
 }
