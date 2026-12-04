@@ -51,6 +51,15 @@ EOF
 
 `sy --help` → `sy <group> <command> --help`
 
+工作區身分與已登記路徑（唯讀）：
+
+```bash
+sy workspace info --json
+sy workspace list --json
+```
+
+路徑屬於所連線核心的主機。`closed:false` 表示該已登記路徑處於開啟／鎖定狀態，不一定是目前核心的工作區；目前身分以 `info` 為準。權限受限時清單可能為空。不提供工作區建立、刪除、選擇或切換命令。
+
 ## JSON 與恢復
 
 API/workflow 使用 `--json`；`skill install` / `repl` 是互動工具。檢查 `ok`、引擎和逐項結果，依[錯誤信號恢復](skills/siyuan-cli/references/error-handling.md)。

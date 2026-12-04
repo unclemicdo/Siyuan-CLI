@@ -51,6 +51,15 @@ EOF
 
 `sy --help` → `sy <group> <command> --help`
 
+현재 워크스페이스와 등록 경로 확인(읽기 전용):
+
+```bash
+sy workspace info --json
+sy workspace list --json
+```
+
+경로는 연결된 커널의 호스트에 속합니다. `closed:false`는 해당 경로가 열려 있거나 잠겨 있다는 뜻이며 현재 커널의 워크스페이스를 의미하지는 않습니다. 현재 위치는 `info`로 확인하세요. 권한에 따라 목록이 비어 있을 수 있습니다. 워크스페이스 생성, 삭제, 선택, 전환 명령은 제공하지 않습니다.
+
 ## JSON 및 복구
 
 API/workflow는 `--json`을 지원하고 `skill install` / `repl`은 대화형 도구입니다. `ok`, 검색 엔진과 개별 결과를 확인하고 [오류 신호에 따라 복구](skills/siyuan-cli/references/error-handling.md)하세요.

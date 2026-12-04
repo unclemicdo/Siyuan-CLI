@@ -48,4 +48,20 @@ describe("full e2e", () => {
     expect(payload.data).toBeDefined();
   });
 
+  it.skipIf(!runLive)("reads workspace identity and the registered list without changing the current workspace", () => {
+    const before = runCli("workspace", "info", "--json");
+    expect(before.status).toBe(0);
+    const identity = parseJsonPayload(before.stdout).data as { workspaceDir: string; siyuanVer: string };
+    expect(identity.workspaceDir.length).toBeGreaterThan(0);
+    expect(identity.siyuanVer.length).toBeGreaterThan(0);
+    const listed = runCli("workspace", "list", "--json");
+    expect(listed.status).toBe(0);
+    const paths = parseJsonPayload(listed.stdout).data as { path: string; closed: boolean }[];
+    expect(Array.isArray(paths)).toBe(true);
+    for (const path of paths) { expect(typeof path.path).toBe("string"); expect(typeof path.closed).toBe("boolean"); }
+    const after = runCli("workspace", "info", "--json");
+    expect(after.status).toBe(0);
+    expect(parseJsonPayload(after.stdout).data).toEqual(identity);
+  });
+
 });

@@ -23,6 +23,14 @@ export class SiyuanClient {
     return this.post("/api/notebook/lsNotebooks", {});
   }
 
+  async getWorkspaceInfo(): Promise<unknown> {
+    return this.post("/api/system/getWorkspaceInfo", {});
+  }
+
+  async getWorkspaces(): Promise<unknown> {
+    return this.post("/api/system/getWorkspaces", {});
+  }
+
   async createNotebook(name: string): Promise<unknown> {
     return this.post("/api/notebook/createNotebook", { name });
   }

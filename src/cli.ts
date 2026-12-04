@@ -100,9 +100,11 @@ import {
   type SiyuanConfigFlags
 } from "./core/index.js";
 import { SiyuanCliError } from "./core/errors.js";
+import { registerWorkspaceCommands, type WorkspaceApi, type WorkspaceCommandDeps } from "./commands/workspace.js";
 
 export interface CliDeps
   extends SystemCommandDeps,
+    WorkspaceCommandDeps,
     SkillCommandDeps,
     NotebookCommandDeps,
     SqlCommandDeps,
@@ -123,6 +125,7 @@ export interface CliDeps
     ExportCommandDeps {}
 
 export interface CliDepsInput {
+  workspaceApi?: Partial<WorkspaceApi>;
   systemApi?: SystemApi;
   notebookApi?: Partial<NotebookApi>;
   sqlApi?: Partial<SqlApi>;
@@ -163,6 +166,7 @@ export function createCli(input: CliDepsInput = {}): Command {
   const deps = createDeps(input, () => currentConfigFlags);
 
   registerSystemCommands(program, deps);
+  registerWorkspaceCommands(program, deps);
   registerNotebookCommands(program, deps);
   registerDocCommands(program, deps);
   registerBlockCommands(program, deps);
@@ -241,6 +245,10 @@ function createDeps(
   getConfigFlags: () => SiyuanConfigFlags = () => ({})
 ): CliDeps {
   const createClient = createClientFactory(getConfigFlags);
+  const workspaceApi: WorkspaceApi = {
+    info: input.workspaceApi?.info?.bind(input.workspaceApi) ?? (() => createClient().getWorkspaceInfo()),
+    list: input.workspaceApi?.list?.bind(input.workspaceApi) ?? (() => createClient().getWorkspaces())
+  };
   const defaultNotebookApi = createDefaultNotebookApi(createClient);
   const defaultDocApi = createDefaultDocApi(createClient);
   const defaultBlockApi = createDefaultBlockApi(createClient);
@@ -306,6 +314,7 @@ function createDeps(
 
   return {
     systemApi,
+    workspaceApi,
     notebookApi,
     docApi,
     blockApi,

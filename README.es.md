@@ -51,6 +51,15 @@ Busque temas concretos, lea contexto original en lote y complete lagunas de evid
 
 `sy --help` → `sy <group> <command> --help`
 
+Identidad del espacio de trabajo y rutas registradas (solo lectura):
+
+```bash
+sy workspace info --json
+sy workspace list --json
+```
+
+Las rutas pertenecen al equipo del núcleo conectado. `closed:false` indica una ruta abierta/bloqueada, no necesariamente el espacio actual de este núcleo; use `info` para identificarlo. La lista puede estar vacía con permisos limitados. No se incluyen comandos para crear, eliminar, seleccionar o cambiar espacios de trabajo.
+
 ## JSON y recuperación
 
 API/workflow: `--json`; `skill install` / `repl`: utilidades interactivas. Revise `ok`, motores y resultados individuales; use [recuperación por señales](skills/siyuan-cli/references/error-handling.md).

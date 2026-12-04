@@ -9,13 +9,14 @@ description: Operate SiYuan Note through this project's sy CLI. Use for note sea
 
 - Prefer installed `sy` and append `--json` to API/workflow commands. Use `--help` on the specific command only when its flags are uncertain. `skill install` and `repl` are human-oriented utilities.
 - Without installed `sy`, use `npm run dev -- ...` from this repository root. Outside the repository, locate/change to the checkout before using that fallback.
-- Run `sy system version --json` only when connectivity is uncertain. In a healthy session, execute the requested command directly.
+- Run `sy system version --json` only when connectivity is uncertain. If workspace identity also matters, use `sy workspace info --json` instead; it includes the kernel version. In a healthy, identified session, execute the requested command directly.
 - A development skill symlink follows source changes immediately; a linked `sy` runs `dist`. After source changes use `npm run verify` to test and rebuild.
 
 ## Choose the shortest task path
 
 | Task | Entry | Read details when needed |
 | --- | --- | --- |
+| Identify the current workspace / list registered paths | `workspace info` / `workspace list` | Read-only; paths belong to the kernel host, and `closed:false` does not identify the current workspace |
 | Read a known block / full document | `block get --id` / `doc export-md --id` | No search needed |
 | Resolve a known note path | `doc resolve-path --path`; `path doc-ids --path` for a batch | [Writes and files](references/writes-files-exports.md) for path forms |
 | Find a known title | `search block --query --types document --search-hpath` | [Search](references/search.md) |

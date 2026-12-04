@@ -51,6 +51,15 @@ For topic/composite questions, search focused topics, batch-read source context,
 
 `sy --help` → `sy <group> <command> --help`
 
+Workspace identity / registered paths (read-only):
+
+```bash
+sy workspace info --json
+sy workspace list --json
+```
+
+Paths belong to the connected kernel host. `closed:false` indicates an open/locked registered path, not necessarily this kernel’s current workspace; use `info` for current identity. Listing may be empty under restricted permissions. No workspace creation, deletion, selection, or switching commands are provided.
+
 ## JSON and recovery
 
 API/workflow commands support `--json`; `skill install` and `repl` are human-oriented. Success includes `ok`, `command`, `data`, `meta.duration_ms`; failure includes `ok:false`, `error:{code,message,details}` and nonzero exit. Inspect engine/context/per-item signals too. Use [signal-based recovery](skills/siyuan-cli/references/error-handling.md).
