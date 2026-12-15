@@ -6,6 +6,8 @@ export interface SearchWorkflowInput {
   notebook?: string;
   types?: Record<string, boolean>;
   groupByDoc?: boolean;
+  keywordMethod?: "keyword" | "query";
+  excludeDocs?: string[];
   pageSize: number;
   // Time budget for the semantic engine. The kernel's embedding HTTP client
   // waits up to the configured embedding timeout (default 30s) when the
@@ -65,6 +67,10 @@ interface BlockResult {
   type: string;
   content: string;
   updated: string;
+  created?: string;
+  tag?: string;
+  alias?: string;
+  memo?: string;
   source: "semantic" | "keyword" | "both";
 }
 
@@ -164,10 +170,22 @@ function toOutcome(
     : { ok: false, count: 0, matchedBlockCount: null, error: result.error };
 }
 
+function optionalStringField(
+  block: Record<string, unknown>,
+  key: string
+): string | undefined {
+  const value = block[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
 function projectBlock(
   block: Record<string, unknown>,
   source: Source
 ): BlockResult {
+  const created = optionalStringField(block, "created");
+  const tag = optionalStringField(block, "tag");
+  const alias = optionalStringField(block, "alias");
+  const memo = optionalStringField(block, "memo");
   return {
     id: stringField(block, "id"),
     box: stringField(block, "box"),
@@ -176,6 +194,10 @@ function projectBlock(
     type: stringField(block, "type"),
     content: stringField(block, "content"),
     updated: stringField(block, "updated"),
+    ...(created !== undefined ? { created } : {}),
+    ...(tag !== undefined ? { tag } : {}),
+    ...(alias !== undefined ? { alias } : {}),
+    ...(memo !== undefined ? { memo } : {}),
     source
   };
 }
@@ -217,6 +239,8 @@ const RRF_K = 60;
 // candidate count, so widening mostly benefits the keyword channel. Fused
 // results are truncated back to --page-size before output.
 export const FUSION_FETCH_MIN = 30;
+export const GROUP_BY_DOC_FETCH_MIN = 60;
+const GROUP_BY_DOC_FETCH_MULTIPLIER = 4;
 
 interface FusedBlock extends BlockResult {
   semanticRank: number | null;
@@ -247,6 +271,10 @@ function toPlainBlock(block: FusedBlock): BlockResult {
     type: block.type,
     content: block.content,
     updated: block.updated,
+    ...(block.created !== undefined ? { created: block.created } : {}),
+    ...(block.tag !== undefined ? { tag: block.tag } : {}),
+    ...(block.alias !== undefined ? { alias: block.alias } : {}),
+    ...(block.memo !== undefined ? { memo: block.memo } : {}),
     source: block.source
   };
 }
@@ -293,6 +321,11 @@ function mergeBlocks(
     if (existing) {
       existing.keywordRank = index + 1;
       existing.source = "both";
+      const kw = projectBlock(block, "keyword");
+      if (!existing.created && kw.created) existing.created = kw.created;
+      if (!existing.tag && kw.tag) existing.tag = kw.tag;
+      if (!existing.alias && kw.alias) existing.alias = kw.alias;
+      if (!existing.memo && kw.memo) existing.memo = kw.memo;
     } else {
       byId.set(id, {
         ...projectBlock(block, "keyword"),
@@ -394,7 +427,19 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
       throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "Search time budgets must be 1-300000ms (--semantic-timeout: 1-300 seconds)");
     }
   }
-  const fetchSize = Math.max(input.pageSize * page, FUSION_FETCH_MIN);
+  const keywordMethod = input.keywordMethod ?? "keyword";
+  if (keywordMethod !== "keyword" && keywordMethod !== "query") {
+    throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--keyword-method must be keyword or query");
+  }
+  const excludeDocs = input.excludeDocs
+    ? [...new Set(input.excludeDocs.map((id) => id.trim()).filter(Boolean))]
+    : [];
+  const excludeSet = new Set(excludeDocs);
+  const excludePadding = excludeSet.size * (input.groupByDoc === true ? 6 : 3);
+  const baseFetch = input.groupByDoc === true
+    ? Math.max(input.pageSize * page * GROUP_BY_DOC_FETCH_MULTIPLIER, GROUP_BY_DOC_FETCH_MIN)
+    : Math.max(input.pageSize * page, FUSION_FETCH_MIN);
+  const fetchSize = Math.min(5000, baseFetch + excludePadding);
   // Do not inherit a user's UI type/grouping/sort preferences in an agent workflow.
   const types = input.types ?? Object.fromEntries(BLOCK_TYPES.map((type) => [type, true]));
   const [stat, semanticRaw, keywordRaw] = await Promise.all([
@@ -404,7 +449,7 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
       page: 1, pageSize: fetchSize, signal
     }), input.semanticTimeoutMs ?? DEFAULT_SEMANTIC_TIMEOUT_MS, "SEMANTIC_ENGINE_TIMEOUT"),
     settleWithTimeout((signal) => api.fullTextSearchBlock({
-      query: input.query, method: 0, notebook: input.notebook, types, groupBy: 0, orderBy: 0, searchHPath: true,
+      query: input.query, method: keywordMethod === "query" ? 1 : 0, notebook: input.notebook, types, groupBy: 0, orderBy: 0, searchHPath: true,
       page: 1, pageSize: fetchSize, signal
     }), input.keywordTimeoutMs ?? 10_000, "KEYWORD_ENGINE_TIMEOUT")
   ]);
@@ -419,7 +464,11 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
         keyword: { ...engines.keyword, error: keyword.error ? { ...keyword.error } : null } }
     });
   }
-  const merged = mergeBlocks(semanticBlocks, keywordBlocks);
+  const mergedAll = mergeBlocks(semanticBlocks, keywordBlocks);
+  const merged = excludeSet.size > 0
+    ? mergedAll.filter((block) => !excludeSet.has(block.rootID) && !excludeSet.has(block.id))
+    : mergedAll;
+  const excludedCount = mergedAll.length - merged.length;
   const fused = input.groupByDoc === true ? groupByDocument(merged) : merged;
   const start = (page - 1) * input.pageSize;
   const results = fused.slice(start, start + input.pageSize).map(toPlainResult);
@@ -434,7 +483,8 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
     counts: countSources(results),
     pagination: { page, pageSize: input.pageSize, candidateCount: fused.length,
       truncated: more, nextPage: more && results.length > 0 ? page + 1 : null,
-      scope: "candidate-window", orderingStable: false },
+      scope: "candidate-window", orderingStable: false,
+      ...(excludeSet.size > 0 ? { excludedCount, excludedDocs: excludeDocs } : {}) },
     results
   };
 }

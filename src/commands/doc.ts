@@ -2,6 +2,7 @@ import { Command } from "commander";
 import { SiyuanCliError } from "../core/errors.js";
 import { formatFailure, formatSuccess } from "../core/output.js";
 import { cleanupInputFile } from "../utils/input-file-cleanup.js";
+import { parsePositiveInt } from "../utils/search-args.js";
 import { resolveTextInput } from "../utils/text-input.js";
 
 export interface DocApi {
@@ -11,6 +12,7 @@ export interface DocApi {
     markdown?: string;
   }) => Promise<unknown>;
   exportMarkdown: (id: string) => Promise<unknown>;
+  outline: (id: string, options?: { maxDepth?: number }) => Promise<unknown>;
   rename: (id: string, title: string) => Promise<unknown>;
   move: (fromIDs: string[], toID: string) => Promise<unknown>;
   remove: (id: string, force?: boolean) => Promise<unknown>;
@@ -27,11 +29,12 @@ export function registerDocCommands(program: Command, deps: DocCommandDeps): voi
 
   doc
     .command("create")
-    .requiredOption("--notebook <id>")
-    .requiredOption("--path <path>")
-    .option("--markdown-file <path>")
-    .option("--cleanup-input-file")
-    .option("--json")
+    .description("Create a Markdown document at a notebook path (reads stdin or --markdown-file)")
+    .requiredOption("--notebook <id>", "target notebook id")
+    .requiredOption("--path <path>", "human-readable document path, e.g. /Folder/Note")
+    .option("--markdown-file <path>", "read Markdown body from a local file instead of stdin")
+    .option("--cleanup-input-file", "delete --markdown-file after successful creation")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(
       async (options: {
         notebook: string;
@@ -69,8 +72,9 @@ export function registerDocCommands(program: Command, deps: DocCommandDeps): voi
 
   doc
     .command("export-md")
-    .requiredOption("--id <id>")
-    .option("--json")
+    .description("Export the full Markdown content of a known document")
+    .requiredOption("--id <id>", "document id")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { id: string; json?: boolean }) => {
       await executeCommand({
         command: "doc.export-md",
@@ -81,10 +85,36 @@ export function registerDocCommands(program: Command, deps: DocCommandDeps): voi
     });
 
   doc
+    .command("outline")
+    .description("Return a lightweight heading tree (with heading block ids) for a document")
+    .requiredOption("--id <id>", "document or block id")
+    .option("--max-depth <n>", "maximum outline depth levels to include (1 = top level only)")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
+    .action(async (options: { id: string; maxDepth?: string; json?: boolean }) => {
+      await executeCommand({
+        command: "doc.outline",
+        json: options.json,
+        action: () => {
+          const id = options.id.trim();
+          if (!id) {
+            throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--id must be a non-empty string");
+          }
+          const maxDepth =
+            options.maxDepth !== undefined
+              ? parsePositiveInt(options.maxDepth, "--max-depth", 1)
+              : undefined;
+          return deps.docApi.outline(id, maxDepth !== undefined ? { maxDepth } : undefined);
+        },
+        write: deps.write
+      });
+    });
+
+  doc
     .command("rename")
-    .requiredOption("--id <id>")
-    .requiredOption("--title <title>")
-    .option("--json")
+    .description("Rename a document by id")
+    .requiredOption("--id <id>", "document id")
+    .requiredOption("--title <title>", "new document title")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { id: string; title: string; json?: boolean }) => {
       await executeCommand({
         command: "doc.rename",
@@ -96,9 +126,10 @@ export function registerDocCommands(program: Command, deps: DocCommandDeps): voi
 
   doc
     .command("move")
-    .requiredOption("--from-id <id...>")
-    .requiredOption("--to-id <id>")
-    .option("--json")
+    .description("Move one or more documents under a target document or notebook id")
+    .requiredOption("--from-id <id...>", "source document id(s)")
+    .requiredOption("--to-id <id>", "destination parent document or notebook id")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(
       async (options: {
         fromId: string | string[];
@@ -117,9 +148,10 @@ export function registerDocCommands(program: Command, deps: DocCommandDeps): voi
 
   doc
     .command("remove")
-    .requiredOption("--id <id>")
-    .option("--force")
-    .option("--json")
+    .description("Remove a document by id (destructive; requires explicit authorization)")
+    .requiredOption("--id <id>", "document id")
+    .option("--force", "kernel force-remove validation flag")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { id: string; force?: boolean; json?: boolean }) => {
       await executeCommand({
         command: "doc.remove",
@@ -131,8 +163,9 @@ export function registerDocCommands(program: Command, deps: DocCommandDeps): voi
 
   doc
     .command("resolve-path")
-    .requiredOption("--path <path>")
-    .option("--json")
+    .description("Resolve a human-readable document path to its document id")
+    .requiredOption("--path <path>", "human-readable document path, e.g. /Notebook/Folder/Note")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { path: string; json?: boolean }) => {
       await executeCommand({
         command: "doc.resolve-path",

@@ -2,10 +2,12 @@ import { Command } from "commander";
 import { SiyuanCliError } from "../core/errors.js";
 import { formatFailure, formatSuccess } from "../core/output.js";
 import { readTextFile } from "../utils/text-input.js";
+import { parseTypesCsv } from "../utils/search-args.js";
 
 export interface SemanticSearchInput {
   query: string;
   notebook?: string;
+  types?: Record<string, boolean>;
   page: number;
   pageSize: number;
 }
@@ -62,6 +64,7 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("get")
+    .description("Show redacted embedding and rerank configuration")
     .option("--json")
     .action(async (options: { json?: boolean }) => {
       await executeCommand({
@@ -78,6 +81,7 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("set")
+    .description("Update embedding or rerank settings (requires user authorization)")
     .option("--enable")
     .option("--disable")
     .option("--api-base-url <url>")
@@ -140,6 +144,7 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("test")
+    .description("Probe connectivity and model matching of the configured embedding provider")
     .option("--json")
     .action(async (options: { json?: boolean }) => {
       await executeCommand({
@@ -167,6 +172,7 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("stat")
+    .description("Show embedding index coverage (indexed, pending, failed, ignored)")
     .option("--json")
     .action(async (options: { json?: boolean }) => {
       await executeCommand({
@@ -179,15 +185,18 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("search")
-    .requiredOption("--query <text>")
-    .option("--notebook <id>")
+    .description("Semantic-only vector search (for hybrid retrieval, prefer workflow search)")
+    .requiredOption("--query <text>", "semantic search query")
+    .option("--notebook <id>", "restrict search to one notebook id")
+    .option("--types <csv>", "block types, e.g. document,heading")
     .option("--page <n>", "page number", "1")
     .option("--page-size <n>", "page size", "10")
-    .option("--json")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(
       async (options: {
         query: string;
         notebook?: string;
+        types?: string;
         page: string;
         pageSize: string;
         json?: boolean;
@@ -202,9 +211,11 @@ export function registerEmbeddingCommands(
                 "--query must be a non-empty string"
               );
             }
+            const types = parseTypesCsv(options.types);
             return deps.embeddingApi.semanticSearchBlock({
               query: options.query,
               notebook: options.notebook,
+              ...(types !== undefined ? { types } : {}),
               page: parseRequiredInt(options.page, "--page", { min: 1 }),
               pageSize: parseRequiredInt(options.pageSize, "--page-size", {
                 min: 1
@@ -218,6 +229,7 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("reindex")
+    .description("Rebuild the embedding index (requires user authorization)")
     .option("--json")
     .action(async (options: { json?: boolean }) => {
       await executeCommand({
@@ -233,6 +245,7 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("retry")
+    .description("Retry failed embedding blocks (requires user authorization)")
     .option("--json")
     .action(async (options: { json?: boolean }) => {
       await executeCommand({

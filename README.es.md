@@ -102,14 +102,14 @@ La respuesta incluye el ID del nuevo documento. Usa `block append` para añadir 
 
 | Tarea | Comandos |
 | --- | --- |
-| Búsqueda y contexto original | `search block`, `workflow search`, `workflow read-context` |
+| Búsqueda y contexto original | `search block`, `workflow search`, `doc outline`, `workflow read-context` |
 | Documentos y bloques | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
 | Bases de datos y relaciones | `av`, `attr`, `tag`, `ref`, `graph` |
 | Plantillas, archivos y exportación | `template`, `asset`, `file`, `export` |
 | Espacio actual y rutas registradas (solo lectura) | `workspace info`, `workspace list` |
 | Consultas estructuradas y configuración de embeddings | `sql`, `embedding` |
 
-La búsqueda híbrida combina resultados por palabras clave y semánticos. La búsqueda semántica requiere un servicio de embeddings configurado en SiYuan; las palabras clave funcionan sin él. La lectura de contexto por lotes devuelve texto original y fuentes para que el agente evalúe la evidencia.
+La búsqueda híbrida combina resultados por palabras clave (incluida la sintaxis opcional `query` AND/OR) y semánticos. La búsqueda semántica requiere un servicio de embeddings configurado en SiYuan; las palabras clave funcionan sin él. Para documentos extensos, consulta `doc outline` antes de leer secciones específicas con `workflow read-context`.
 
 Consulta los comandos y sus opciones con `sy --help` y `sy workflow read-context --help`.
 

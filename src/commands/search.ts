@@ -41,16 +41,21 @@ export function registerSearchCommands(
 
   search
     .command("block")
-    .requiredOption("--query <text>")
+    .description("Explicit full-text search using keyword, query (AND/OR), sql (SELECT *), or regex")
+    .requiredOption("--query <text>", "search query, regex pattern, or SELECT * statement")
     .option("--method <name>", "keyword, query, sql, or regex", "keyword")
-    .option("--notebook <id>")
+    .option("--notebook <id>", "restrict search to one notebook id")
     .option("--types <csv>", "block types, e.g. document,heading")
-    .option("--search-hpath")
+    .option("--search-hpath", "include document title / human-readable path matching")
     .option("--group-by <name>", "doc to group results by document")
-    .option("--order-by <n>", "kernel sort enum (0-4)")
+    .option(
+      "--order-by <n>",
+      "sort enum: 0=type(default), 1=created ASC, 2=created DESC, 3=updated ASC, 4=updated DESC"
+    )
+    .option("--compact", "project each block to compact agent-friendly fields")
     .option("--page <n>", "page number", "1")
     .option("--page-size <n>", "page size", "10")
-    .option("--json")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(
       async (options: {
         query: string;
@@ -60,6 +65,7 @@ export function registerSearchCommands(
         searchHpath?: boolean;
         groupBy?: string;
         orderBy?: string;
+        compact?: boolean;
         page: string;
         pageSize: string;
         json?: boolean;
@@ -67,7 +73,7 @@ export function registerSearchCommands(
         await executeCommand({
           command: "search.block",
           json: options.json,
-          action: () => {
+          action: async () => {
             const method = parseSearchMethod(options.method ?? "keyword");
             const query = requireNonEmptyQuery(options.query);
             if (method === 3) {
@@ -76,7 +82,7 @@ export function registerSearchCommands(
             if (method === 2) {
               validateSqlSelect(query);
             }
-            return deps.searchApi.fullTextSearchBlock({
+            const result = await deps.searchApi.fullTextSearchBlock({
               query,
               method,
               notebook: options.notebook,
@@ -87,11 +93,65 @@ export function registerSearchCommands(
               page: parsePositiveInt(options.page, "--page", 1),
               pageSize: parsePositiveInt(options.pageSize, "--page-size", 1)
             });
+            return options.compact ? compactSearchResponse(result) : result;
           },
           write: deps.write
         });
       }
     );
+}
+
+function compactSearchBlock(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  const block = raw as Record<string, unknown>;
+  const str = (key: string) => (typeof block[key] === "string" ? block[key] : "");
+  const opt = (key: string) =>
+    typeof block[key] === "string" && block[key].trim().length > 0
+      ? block[key]
+      : undefined;
+  const created = opt("created");
+  const tag = opt("tag");
+  const alias = opt("alias");
+  const memo = opt("memo");
+  const children = Array.isArray(block.children)
+    ? block.children.map(compactSearchBlock)
+    : undefined;
+  return {
+    id: str("id"),
+    box: str("box"),
+    rootID: str("rootID"),
+    hPath: str("hPath"),
+    type: str("type"),
+    content: str("content"),
+    updated: str("updated"),
+    ...(created !== undefined ? { created } : {}),
+    ...(tag !== undefined ? { tag } : {}),
+    ...(alias !== undefined ? { alias } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(children !== undefined && children.length > 0 ? { children } : {})
+  };
+}
+
+function compactSearchResponse(result: unknown): unknown {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    return result;
+  }
+  const record = result as Record<string, unknown>;
+  if (!Array.isArray(record.blocks)) {
+    return result;
+  }
+  return {
+    blocks: record.blocks.map(compactSearchBlock),
+    ...(typeof record.matchedBlockCount === "number"
+      ? { matchedBlockCount: record.matchedBlockCount }
+      : {}),
+    ...(typeof record.matchedRootCount === "number"
+      ? { matchedRootCount: record.matchedRootCount }
+      : {}),
+    ...(typeof record.pageCount === "number" ? { pageCount: record.pageCount } : {})
+  };
 }
 
 async function executeCommand(input: {

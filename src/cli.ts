@@ -99,6 +99,7 @@ import {
   type SiyuanConfigFlags
 } from "./core/index.js";
 import { SiyuanCliError } from "./core/errors.js";
+import { normalizeDocOutline } from "./utils/outline.js";
 import { registerWorkspaceCommands, type WorkspaceApi, type WorkspaceCommandDeps } from "./commands/workspace.js";
 
 export interface CliDeps
@@ -430,6 +431,8 @@ function createDefaultDocApi(createClient: () => SiyuanClient): DocApi {
     create: async (input) =>
       createClient().createDoc({ ...input, markdown: input.markdown ?? "" }),
     exportMarkdown: async (id: string) => createClient().exportMarkdown(id),
+    outline: async (id: string, options?: { maxDepth?: number }) =>
+      normalizeDocOutline(id, await createClient().getDocOutline(id), options?.maxDepth),
     rename: async (id: string, title: string) => {
       await createClient().renameDoc(id, title);
       return { id, title };
@@ -730,6 +733,7 @@ function bindDocApi(docApi: Partial<DocApi>, fallback: DocApi): DocApi {
   return {
     create: docApi.create?.bind(docApi) ?? fallback.create,
     exportMarkdown: docApi.exportMarkdown?.bind(docApi) ?? fallback.exportMarkdown,
+    outline: docApi.outline?.bind(docApi) ?? fallback.outline,
     rename: docApi.rename?.bind(docApi) ?? fallback.rename,
     move: docApi.move?.bind(docApi) ?? fallback.move,
     remove: docApi.remove?.bind(docApi) ?? fallback.remove,

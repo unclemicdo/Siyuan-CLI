@@ -104,24 +104,25 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
       if (!paths.has(group.rootID)) paths.set(group.rootID, api.getHPathByID(group.rootID, signal));
       const [hPath, children] = await Promise.all([paths.get(group.rootID),
         group.scope === "block" ? Promise.resolve([]) : api.getChildBlocks(group.id, signal)]);
-      let blocks: Row[] = group.scope === "block" ? [{ id: group.id }] : rows(children);
-      if (group.scope === "section") blocks = [{ id: group.id }, ...blocks.filter((b) => b.id !== group.id)];
+      let allBlocks: Row[] = group.scope === "block" ? [{ id: group.id }] : rows(children);
+      if (group.scope === "section") allBlocks = [{ id: group.id }, ...allBlocks.filter((b) => b.id !== group.id)];
       const priorities = new Set<string>();
       for (const match of group.matches) {
-        const ancestor = [...match.path].reverse().find((r) => blocks.some((b) => b.id === r.id));
+        const ancestor = [...match.path].reverse().find((r) => allBlocks.some((b) => b.id === r.id));
         if (ancestor) priorities.add(ancestor.id);
         // Always fetch the exact hit too, even when it is nested in a large list or quote.
         priorities.add(match.id);
       }
+      for (const match of group.matches) if (!allBlocks.some((b) => b.id === match.id)) allBlocks.push({ id: match.id });
+      const allCenters = allBlocks.flatMap((b, i) => priorities.has(b.id) ? [i] : []);
+      let windowBlocks: Row[] = allBlocks;
       if (group.scope === "siblings") {
-        const centers = blocks.flatMap((b, i) => priorities.has(b.id) ? [i] : []);
-        blocks = blocks.filter((_b, i) => centers.some((center) => Math.abs(i - center) <= 2));
+        windowBlocks = allBlocks.filter((b, i) => priorities.has(b.id) || allCenters.some((center) => Math.abs(i - center) <= 2));
       }
-      for (const match of group.matches) if (!blocks.some((b) => b.id === match.id)) blocks.push({ id: match.id });
       if (group.scope === "section") priorities.add(group.id);
-      const centers = blocks.flatMap((b, i) => priorities.has(b.id) ? [i] : []);
-      const ordered = blocks.map((block, index) => ({ block, index,
-        distance: Math.min(...centers.map((center) => Math.abs(center - index))) }))
+      const centers = windowBlocks.flatMap((b, i) => priorities.has(b.id) ? [i] : []);
+      const ordered = windowBlocks.map((block, index) => ({ block, index,
+        distance: centers.length ? Math.min(...centers.map((center) => Math.abs(center - index))) : index }))
         .sort((a, b) => Number(priorities.has(b.block.id)) - Number(priorities.has(a.block.id)) || a.distance - b.distance || a.index - b.index);
       // Bound both backend work and output; section children are fetched once, not once per hit.
       let estimated = 0;
@@ -135,7 +136,7 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
       if (!markdown || typeof markdown !== "object" || Array.isArray(markdown)) {
         throw new SiyuanCliError("API_INVALID_RESPONSE", "Expected a block-to-Markdown mapping");
       }
-      return { group, hPath: typeof hPath === "string" ? hPath : null, blocks, selected,
+      return { group, hPath: typeof hPath === "string" ? hPath : null, blocks: allBlocks, allCenters, selected,
         markdown: markdown as Record<string, unknown>, priorities };
     } catch (error) { recordError(group.matches.map((m) => m.id), error); return null; }
   });
@@ -143,7 +144,7 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
   const contexts = [];
   const readable = loaded.filter((result) => result !== null);
   for (const [contextIndex, result] of readable.entries()) {
-    const { group, hPath, blocks, selected, markdown, priorities } = result;
+    const { group, hPath, blocks, allCenters, selected, markdown, priorities } = result;
     const budget = Math.min(input.sectionChars, Math.floor(remaining / (readable.length - contextIndex)));
     let sectionRemaining = budget;
     const output: { id: string; markdown: string; offset: number; totalChars: number; revision: string;
@@ -195,7 +196,15 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
     for (const id of Object.keys(coveredBy)) {
       while (coveredBy[coveredBy[id]]) coveredBy[id] = coveredBy[coveredBy[id]];
     }
-    const omitted = blocks.filter((b) => !emitted.has(b.id));
+    const omitted = blocks
+      .map((block, index) => ({
+        block,
+        index,
+        distance: allCenters.length ? Math.min(...allCenters.map((center) => Math.abs(center - index))) : index
+      }))
+      .filter(({ block }) => !emitted.has(block.id))
+      .sort((a, b) => a.distance - b.distance || a.index - b.index)
+      .map(({ block }) => block);
     const uncoveredIds = group.matches.filter((m) => !emitted.has(m.id)).map((m) => m.id);
     contexts.push({ id: group.id, rootID: group.rootID, title: group.title, hPath, scope: group.scope,
       matchedIds: group.matches.map((m) => m.id), coveredBy, blocks: output,

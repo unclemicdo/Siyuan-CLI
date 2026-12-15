@@ -47,12 +47,16 @@ describe("read context", () => {
     expect(result.contexts[0].uncoveredIds).toEqual([]);
     expect(result.returnedChars).toBe(result.contexts[0].blocks.reduce((n, b) => n + b.markdown.length, 0));
   });
-  it("reads only the sibling window without a heading", async () => {
+  it("reads only the sibling window without a heading and reports outside siblings as omitted", async () => {
     const api = apiOver({ getBlockBreadcrumb: async () => [root, row(8)],
       getChildBlocks: async () => Array.from({ length: 12 }, (_, n) => row(n + 3)) });
     const result = await readContext(api, { ...input, ids: [id(8)] });
+    expect(result.status).toBe("partial");
     expect(result.contexts[0].scope).toBe("siblings");
     expect(result.contexts[0].blocks.map(b => b.id)).toEqual([6, 7, 8, 9, 10].map(id));
+    expect(result.contexts[0].truncated).toBe(true);
+    expect(result.contexts[0].omitted.count).toBe(7);
+    expect(result.contexts[0].omitted.nextIds).toEqual([5, 11, 4, 12, 3, 13, 14].map(id));
   });
   it("keeps distant and nested exact hits even when surrounding containers are huge", async () => {
     const api = apiOver({ getBlockBreadcrumb: async (target) => [root, heading, row(4, "NodeList"), { id: target }],

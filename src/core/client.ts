@@ -100,6 +100,10 @@ export class SiyuanClient {
     return this.post("/api/export/exportMdContent", { id });
   }
 
+  async getDocOutline(id: string): Promise<unknown> {
+    return this.post("/api/outline/getDocOutline", { id });
+  }
+
   async exportResources(payload: {
     paths: string[];
     name?: string;

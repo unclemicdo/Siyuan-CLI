@@ -102,14 +102,14 @@ The response contains the new document ID. Use `block append` for additions to a
 
 | Task | Commands |
 | --- | --- |
-| Search and source context | `search block`, `workflow search`, `workflow read-context` |
+| Search and source context | `search block`, `workflow search`, `doc outline`, `workflow read-context` |
 | Documents and blocks | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
 | Databases and relationships | `av`, `attr`, `tag`, `ref`, `graph` |
 | Templates, files, and exports | `template`, `asset`, `file`, `export` |
 | Workspace identity and registered paths (read-only) | `workspace info`, `workspace list` |
 | Structured queries and embedding settings | `sql`, `embedding` |
 
-Hybrid search combines keyword and semantic results. Semantic search needs an embedding service configured in SiYuan; keyword search remains usable without it. Batch context reading returns original text and sources for the agent to assess.
+Hybrid search combines keyword (including optional `query` AND/OR syntax) and semantic results. Semantic search needs an embedding service configured in SiYuan; keyword search remains usable without it. For long structured documents, inspect `doc outline` before batch context reading with `workflow read-context`.
 
 Discover flags with `sy --help` and `sy workflow read-context --help`.
 

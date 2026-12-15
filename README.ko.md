@@ -102,14 +102,14 @@ EOF
 
 | 작업 | 명령 |
 | --- | --- |
-| 검색 및 원문 문맥 | `search block`, `workflow search`, `workflow read-context` |
+| 검색 및 원문 문맥 | `search block`, `workflow search`, `doc outline`, `workflow read-context` |
 | 문서와 블록 | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
 | 데이터베이스와 관계 | `av`, `attr`, `tag`, `ref`, `graph` |
 | 템플릿, 파일, 내보내기 | `template`, `asset`, `file`, `export` |
 | 현재 워크스페이스와 등록 경로(읽기 전용) | `workspace info`, `workspace list` |
 | 구조화된 쿼리와 임베딩 설정 | `sql`, `embedding` |
 
-하이브리드 검색은 키워드와 의미 검색 결과를 결합합니다. 의미 검색에는 SiYuan에 설정된 임베딩 서비스가 필요하며 키워드 검색은 해당 서비스 없이도 사용할 수 있습니다. 문맥 일괄 읽기는 에이전트가 근거를 판단할 수 있도록 원문과 출처를 반환합니다.
+하이브리드 검색은 키워드(선택적 `query` AND/OR 문법 포함)와 의미 검색 결과를 결합합니다. 의미 검색에는 SiYuan에 설정된 임베딩 서비스가 필요하며 키워드 검색은 해당 서비스 없이도 사용할 수 있습니다. 긴 구조화 문서는 `doc outline`으로 목차를 먼저 확인한 뒤 `workflow read-context`로 필요한 절만 일괄 읽을 수 있습니다.
 
 `sy --help`와 `sy workflow read-context --help`에서 명령과 옵션을 확인하세요.
 

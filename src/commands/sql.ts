@@ -18,8 +18,11 @@ export function registerSqlCommands(program: Command, deps: SqlCommandDeps): voi
 
   sql
     .command("query")
-    .requiredOption("--stmt <sql>")
-    .option("--json")
+    .description(
+      "Run read-only SQL SELECT on SiYuan SQLite (blocks.type uses single letters: d=doc, h=heading, p=paragraph, l=list, i=listItem, c=code, t=table, b=blockquote; created/updated use 14-digit YYYYMMDDHHmmss)"
+    )
+    .requiredOption("--stmt <sql>", "read-only SQL SELECT statement")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { stmt: string; json?: boolean }) => {
       await executeCommand({
         command: "sql.query",
@@ -49,8 +52,9 @@ export function registerSqlCommands(program: Command, deps: SqlCommandDeps): voi
 
   sql
     .command("explain-safety")
-    .requiredOption("--stmt <sql>")
-    .option("--json")
+    .description("Validate whether a SQL statement passes the read-only safety guard without executing it")
+    .requiredOption("--stmt <sql>", "SQL statement to check")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { stmt: string; json?: boolean }) => {
       await executeCommand({
         command: "sql.explain-safety",

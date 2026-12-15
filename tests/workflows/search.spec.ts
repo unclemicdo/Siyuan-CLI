@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCli } from "../../src/cli.js";
 import { SiyuanCliError } from "../../src/core/errors.js";
 import type { WorkflowApi } from "../../src/commands/workflow.js";
-import { FUSION_FETCH_MIN, searchWorkflow } from "../../src/workflows/search.js";
+import {
+  FUSION_FETCH_MIN,
+  GROUP_BY_DOC_FETCH_MIN,
+  searchWorkflow
+} from "../../src/workflows/search.js";
 afterEach(() => {
   vi.restoreAllMocks();
   process.exitCode = 0;
@@ -348,7 +352,7 @@ describe("workflow search", () => {
       notebook: "nb-1",
       types: { document: true },
       page: 1,
-      pageSize: FUSION_FETCH_MIN
+      pageSize: GROUP_BY_DOC_FETCH_MIN
     });
     expect(fullTextSearchBlock).toHaveBeenCalledWith({
       signal: expect.any(AbortSignal),
@@ -360,7 +364,7 @@ describe("workflow search", () => {
       notebook: "nb-1",
       types: { document: true },
       page: 1,
-      pageSize: FUSION_FETCH_MIN
+      pageSize: GROUP_BY_DOC_FETCH_MIN
     });
   });
 
@@ -488,5 +492,166 @@ describe("workflow search", () => {
     // keeps r1 first, but the fused score lifts the keyword doc above the
     // semantic rank-2 doc — the old source-tier order was r1, r2, r3.
     expect(result.results.map((r) => r.rootID)).toEqual(["r1", "r3", "r2"]);
+  });
+
+  it("widens the candidate fetch pool when --group-by doc is enabled to recover long-tail docs", async () => {
+    const hotBlocks = Array.from({ length: 35 }, (_, i) => ({
+      ...block(`hot-${i}`),
+      rootID: "doc-hot"
+    }));
+    const tailDocs = Array.from({ length: 5 }, (_, i) => ({
+      ...block(`tail-${i}`),
+      rootID: `doc-tail-${i}`
+    }));
+    const all = [...hotBlocks, ...tailDocs];
+    const fullTextSearchBlock = vi.fn(async ({ pageSize }: { pageSize: number }) => ({
+      blocks: all.slice(0, pageSize),
+      matchedBlockCount: all.length
+    }));
+    const api = workflowApiOver({
+      semanticSearchBlock: vi.fn(async () => ({ blocks: [], matchedBlockCount: 0 })),
+      fullTextSearchBlock
+    }) as WorkflowApi;
+
+    const result = await searchWorkflow(api, { query: "q", pageSize: 10, groupByDoc: true });
+    expect(fullTextSearchBlock).toHaveBeenCalledWith(expect.objectContaining({ pageSize: GROUP_BY_DOC_FETCH_MIN }));
+    expect(result.results.map((r) => r.rootID)).toEqual([
+      "doc-hot",
+      "doc-tail-0",
+      "doc-tail-1",
+      "doc-tail-2",
+      "doc-tail-3",
+      "doc-tail-4"
+    ]);
+  });
+
+  it("preserves non-empty created, tag, alias, and memo metadata while omitting empty ones", async () => {
+    const api = workflowApiOver({
+      semanticSearchBlock: async () => ({
+        blocks: [{ ...block("s1"), created: "20260101000000", tag: "#AI#", alias: "", memo: "  " }],
+        matchedBlockCount: 1
+      }),
+      fullTextSearchBlock: async () => ({
+        blocks: [{ ...block("s1"), alias: "Alpha", memo: "key note" }],
+        matchedBlockCount: 1
+      })
+    }) as WorkflowApi;
+
+    const result = await searchWorkflow(api, { query: "q", pageSize: 10 });
+    expect(result.results[0]).toMatchObject({
+      id: "s1",
+      source: "both",
+      created: "20260101000000",
+      tag: "#AI#",
+      alias: "Alpha",
+      memo: "key note"
+    });
+    const plain = await searchWorkflow(
+      workflowApiOver({
+        semanticSearchBlock: async () => ({ blocks: [{ ...block("s2"), created: "", tag: "" }], matchedBlockCount: 1 }),
+        fullTextSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 })
+      }) as WorkflowApi,
+      { query: "q", pageSize: 10 }
+    );
+    expect(plain.results[0]).not.toHaveProperty("created");
+    expect(plain.results[0]).not.toHaveProperty("tag");
+  });
+
+  it("supports --keyword-method query and rejects unsupported keyword methods", async () => {
+    const write = vi.fn(() => true);
+    const fullTextSearchBlock = vi.fn(async () => ({ blocks: [block("k1")], matchedBlockCount: 1 }));
+    const api = workflowApiOver({ fullTextSearchBlock });
+    const cli = createCli({ workflowApi: api, write });
+    cli.exitOverride();
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "workflow",
+      "search",
+      "--query",
+      "知识库 OR 认知库",
+      "--keyword-method",
+      "query",
+      "--json"
+    ]);
+    expect(fullTextSearchBlock).toHaveBeenCalledWith(expect.objectContaining({ method: 1 }));
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "workflow",
+      "search",
+      "--query",
+      "x",
+      "--keyword-method",
+      "regex",
+      "--json"
+    ]);
+    expect(process.exitCode).toBe(1);
+    expect(parseWritten(write, 1)).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_INVALID_OPTION" }
+    });
+  });
+
+  it("excludes specified root documents client-side and reports excludedCount in pagination", async () => {
+    const write = vi.fn(() => true);
+    const docBlock = (id: string, root: string) => ({ ...block(id), rootID: root });
+    const api = workflowApiOver({
+      semanticSearchBlock: vi.fn(async () => ({
+        blocks: [docBlock("s1", "doc-a"), docBlock("s2", "doc-b")],
+        matchedBlockCount: 2
+      })),
+      fullTextSearchBlock: vi.fn(async () => ({
+        blocks: [docBlock("k1", "doc-a"), docBlock("k2", "doc-c")],
+        matchedBlockCount: 2
+      }))
+    });
+    const cli = createCli({ workflowApi: api, write });
+    cli.exitOverride();
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "workflow",
+      "search",
+      "--query",
+      "x",
+      "--group-by",
+      "doc",
+      "--exclude-docs",
+      "doc-a",
+      "--json"
+    ]);
+
+    const payload = parseWritten(write, 0) as {
+      ok: boolean;
+      data: {
+        pagination: { excludedCount: number; excludedDocs: string[] };
+        results: { rootID: string }[];
+      };
+    };
+    expect(payload.ok).toBe(true);
+    expect(payload.data.results.map((r) => r.rootID)).toEqual(["doc-b", "doc-c"]);
+    expect(payload.data.pagination.excludedCount).toBe(2);
+    expect(payload.data.pagination.excludedDocs).toEqual(["doc-a"]);
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "workflow",
+      "search",
+      "--query",
+      "x",
+      "--exclude-docs",
+      " , ",
+      "--json"
+    ]);
+    expect(process.exitCode).toBe(1);
+    expect(parseWritten(write, 1)).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_INVALID_OPTION" }
+    });
   });
 });

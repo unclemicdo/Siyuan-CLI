@@ -316,6 +316,48 @@ describe("embedding commands", () => {
     });
   });
 
+  it("passes parsed --types to semanticSearchBlock and rejects unknown block types", async () => {
+    const write = vi.fn(() => true);
+    const api = stubEmbeddingApi();
+    const cli = createCli({ embeddingApi: api, write });
+    cli.exitOverride();
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "embedding",
+      "search",
+      "--query",
+      "富士山",
+      "--types",
+      "document,heading",
+      "--json"
+    ]);
+
+    expect(api.semanticSearchBlock).toHaveBeenCalledWith({
+      query: "富士山",
+      notebook: undefined,
+      types: { document: true, heading: true },
+      page: 1,
+      pageSize: 10
+    });
+
+    await cli.parseAsync([
+      "node",
+      "sy",
+      "embedding",
+      "search",
+      "--query",
+      "富士山",
+      "--types",
+      "unknownType",
+      "--json"
+    ]);
+    expect(process.exitCode).toBe(1);
+    const errPayload = parseWritten(write, 1) as { error: { code: string } };
+    expect(errPayload.error.code).toBe("VALIDATION_INVALID_OPTION");
+  });
+
   it("rejects an empty search query", async () => {
     const write = vi.fn(() => true);
     const api = stubEmbeddingApi();

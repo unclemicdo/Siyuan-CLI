@@ -102,14 +102,14 @@ EOF
 
 | 任务 | 命令入口 |
 | --- | --- |
-| 检索与原文上下文 | `search block`, `workflow search`, `workflow read-context` |
+| 检索与原文上下文 | `search block`, `workflow search`, `doc outline`, `workflow read-context` |
 | 文档与块操作 | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
 | 数据库与关联信息 | `av`, `attr`, `tag`, `ref`, `graph` |
 | 模板、文件与导出 | `template`, `asset`, `file`, `export` |
 | 当前工作区与已登记路径（只读） | `workspace info`, `workspace list` |
 | 结构化查询与嵌入设置 | `sql`, `embedding` |
 
-混合搜索融合关键词和语义结果。语义搜索需要在思源中配置嵌入服务；未配置时仍可使用关键词搜索。批量上下文读取返回原文及来源，由 Agent 判断证据是否充分。
+混合搜索融合关键词（支持可选 `query` 的 AND/OR 语法）和语义结果。语义搜索需要在思源中配置嵌入服务；未配置时仍可使用关键词搜索。面对较长的结构化文档，可先用 `doc outline` 查看目录再用 `workflow read-context` 批量读取目标章节原文。
 
 用 `sy --help` 和 `sy workflow read-context --help` 查看命令与参数。
 

@@ -106,11 +106,12 @@ export function registerWorkflowCommands(
 
   workflow
     .command("doc-upsert")
-    .requiredOption("--notebook <id>")
-    .requiredOption("--path <path>")
-    .option("--append-file <path>")
-    .option("--cleanup-input-file")
-    .option("--json")
+    .description("Ensure a document exists at a notebook path and optionally append Markdown content")
+    .requiredOption("--notebook <id>", "target notebook id")
+    .requiredOption("--path <path>", "human-readable document path")
+    .option("--append-file <path>", "read Markdown to append from a file instead of stdin")
+    .option("--cleanup-input-file", "delete --append-file after successful append")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(
       async (options: {
         notebook: string;
@@ -148,8 +149,9 @@ export function registerWorkflowCommands(
 
   workflow
     .command("block-batch")
-    .option("--operations <json>")
-    .option("--json")
+    .description("Execute a JSON array of append/update block operations sequentially with per-item results")
+    .option("--operations <json>", "JSON array of {op, payload} entries (or provide via stdin)")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { operations?: string; json?: boolean }) => {
       await executeCommand({
         command: "workflow.block-batch",
@@ -184,8 +186,9 @@ export function registerWorkflowCommands(
 
   workflow
     .command("sql-report")
-    .requiredOption("--stmt <sql>")
-    .option("--json")
+    .description("Run a read-only SQL SELECT query and return rows together with rowCount")
+    .requiredOption("--stmt <sql>", "read-only SQL SELECT statement")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { stmt: string; json?: boolean }) => {
       await executeCommand({
         command: "workflow.sql-report",
@@ -199,20 +202,24 @@ export function registerWorkflowCommands(
   workflow
     .command("search")
     .description("Default information search: parallel semantic and keyword retrieval with source attribution")
-    .requiredOption("--query <text>")
-    .option("--notebook <id>")
+    .requiredOption("--query <text>", "search query text")
+    .option("--notebook <id>", "restrict both engines to one notebook id")
     .option("--types <csv>", "block types, e.g. document,heading")
     .option("--group-by <name>", "doc to group results by document")
+    .option("--keyword-method <name>", "keyword engine syntax: keyword (default) or query (AND/OR)", "keyword")
+    .option("--exclude-docs <csv>", "comma-separated root document ids to exclude client-side")
     .option("--semantic-timeout <seconds>", "semantic engine time budget", "10")
     .option("--page-size <n>", "maximum returned results", "10")
     .option("--page <n>", "expand candidates and return this fused page (ranking can change)", "1")
-    .option("--json")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(
       async (options: {
         query: string;
         notebook?: string;
         types?: string;
         groupBy?: string;
+        keywordMethod: string;
+        excludeDocs?: string;
         semanticTimeout: string;
         pageSize: string;
         page: string;
@@ -221,12 +228,21 @@ export function registerWorkflowCommands(
         await executeCommand({
           command: "workflow.search",
           json: options.json,
-          action: async () =>
-            searchWorkflow(deps.workflowApi, {
+          action: async () => {
+            if (options.keywordMethod !== "keyword" && options.keywordMethod !== "query") {
+              throw new SiyuanCliError(
+                "VALIDATION_INVALID_OPTION",
+                "--keyword-method must be keyword or query"
+              );
+            }
+            const excludeDocs = parseExcludeDocsCsv(options.excludeDocs);
+            return searchWorkflow(deps.workflowApi, {
               query: requireNonEmptyQuery(options.query),
               notebook: options.notebook,
               types: parseTypesCsv(options.types),
               groupByDoc: parseGroupByName(options.groupBy) === 1,
+              keywordMethod: options.keywordMethod,
+              ...(excludeDocs !== undefined ? { excludeDocs } : {}),
               semanticTimeoutMs:
                 parsePositiveInt(
                   options.semanticTimeout,
@@ -235,12 +251,27 @@ export function registerWorkflowCommands(
                 ) * 1000,
               page: parsePositiveInt(options.page, "--page", 1),
               pageSize: parsePositiveInt(options.pageSize, "--page-size", 1)
-            }),
+            });
+          },
           write: deps.write
         });
       }
     );
  }
+
+function parseExcludeDocsCsv(csv?: string): string[] | undefined {
+  if (csv === undefined) {
+    return undefined;
+  }
+  const ids = [...new Set(csv.split(",").map((item) => item.trim()).filter(Boolean))];
+  if (ids.length === 0) {
+    throw new SiyuanCliError(
+      "VALIDATION_INVALID_OPTION",
+      "--exclude-docs must name at least one document id"
+    );
+  }
+  return ids;
+}
 
 async function parseOperations(raw?: string): Promise<BlockBatchOperation[]> {
   const source = raw ?? (await readStdin()).trim();

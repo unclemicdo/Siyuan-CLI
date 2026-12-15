@@ -15,7 +15,7 @@ Do not run every diagnostic for each query. Inspect a specific signal: `stat` fo
 
 ## Search and coverage limits
 
-`embedding search` accepts `--notebook`, `--page`, and `--page-size`; verify less common flags with `--help`. Notebook filtering maps to kernel `paths`.
+`embedding search` accepts `--notebook`, `--types <csv>`, `--page`, and `--page-size`; verify less common flags with `--help`. Notebook filtering maps to kernel `paths`.
 
 `embedding stat` includes indexed, pending, failed, and ignored counts. Ignored blocks are excluded from semantic retrieval. A finished index is not a proof that a query is relevant or exhaustive.
 

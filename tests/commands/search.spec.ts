@@ -118,6 +118,85 @@ describe("search block command", () => {
     );
   });
 
+  it("projects compact agent-friendly fields when --compact is passed and preserves full payload by default", async () => {
+    const rawResponse = {
+      matchedBlockCount: 2,
+      matchedRootCount: 1,
+      pageCount: 1,
+      blocks: [
+        {
+          id: "b1",
+          box: "nb-1",
+          rootID: "r1",
+          hPath: "/Notes/Alpha",
+          type: "NodeDocument",
+          content: "Alpha",
+          updated: "20261210100000",
+          created: "20261001100000",
+          tag: "#proj#",
+          alias: "",
+          memo: "important",
+          ial: '{: id="b1"}',
+          fcontent: "extra",
+          riffCardID: "",
+          children: [
+            {
+              id: "b2",
+              box: "nb-1",
+              rootID: "r1",
+              hPath: "/Notes/Alpha",
+              type: "NodeParagraph",
+              content: "Child hit",
+              updated: "20261210100000",
+              ial: '{: id="b2"}'
+            }
+          ]
+        }
+      ]
+    };
+    const write = vi.fn(() => true);
+    const fullTextSearchBlock = vi.fn(async () => rawResponse);
+    const cli = createCli({ searchApi: { fullTextSearchBlock }, write });
+    cli.exitOverride();
+
+    await cli.parseAsync(["node", "sy", "search", "block", "--query", "Alpha", "--compact", "--json"]);
+    const compactPayload = parseWritten(write, 0) as { data: Record<string, unknown> };
+    expect(compactPayload.data).toEqual({
+      matchedBlockCount: 2,
+      matchedRootCount: 1,
+      pageCount: 1,
+      blocks: [
+        {
+          id: "b1",
+          box: "nb-1",
+          rootID: "r1",
+          hPath: "/Notes/Alpha",
+          type: "NodeDocument",
+          content: "Alpha",
+          updated: "20261210100000",
+          created: "20261001100000",
+          tag: "#proj#",
+          memo: "important",
+          children: [
+            {
+              id: "b2",
+              box: "nb-1",
+              rootID: "r1",
+              hPath: "/Notes/Alpha",
+              type: "NodeParagraph",
+              content: "Child hit",
+              updated: "20261210100000"
+            }
+          ]
+        }
+      ]
+    });
+
+    await cli.parseAsync(["node", "sy", "search", "block", "--query", "Alpha", "--json"]);
+    const fullPayload = parseWritten(write, 1) as { data: typeof rawResponse };
+    expect(fullPayload.data.blocks[0]).toHaveProperty("ial", '{: id="b1"}');
+  });
+
   it.each([
     {
       label: "empty query",

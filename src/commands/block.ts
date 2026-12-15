@@ -48,8 +48,9 @@ export function registerBlockCommands(
 
   block
     .command("get")
-    .requiredOption("--id <id>")
-    .option("--json")
+    .description("Read one known block's kramdown content by id")
+    .requiredOption("--id <id>", "block id")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { id: string; json?: boolean }) => {
       await executeCommand({
         command: "block.get",
@@ -61,11 +62,12 @@ export function registerBlockCommands(
 
   block
     .command("append")
-    .requiredOption("--parent-id <id>")
-    .option("--data-file <path>")
-    .option("--cleanup-input-file")
+    .description("Append a child block to a parent document or block (reads stdin or --data-file)")
+    .requiredOption("--parent-id <id>", "parent document or block id")
+    .option("--data-file <path>", "read content from a local file instead of stdin")
+    .option("--cleanup-input-file", "delete --data-file after successful write")
     .option("--data-type <type>", "markdown or dom", "markdown")
-    .option("--json")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(
       async (options: {
         parentId: string;
@@ -103,8 +105,9 @@ export function registerBlockCommands(
 
   block
     .command("children")
-    .requiredOption("--id <id>")
-    .option("--json")
+    .description("List direct child blocks of a document or parent block")
+    .requiredOption("--id <id>", "parent document or block id")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { id: string; json?: boolean }) => {
       await executeCommand({
         command: "block.children",
@@ -116,7 +119,8 @@ export function registerBlockCommands(
 
   block
     .command("prepend")
-    .requiredOption("--parent-id <id>")
+    .description("Prepend a child block inside a parent document or block")
+    .requiredOption("--parent-id <id>", "parent document or block id")
     .option("--data-file <path>")
     .option("--cleanup-input-file")
     .option("--data-type <type>", "markdown or dom", "markdown")
@@ -158,7 +162,8 @@ export function registerBlockCommands(
 
   block
     .command("insert-before")
-    .requiredOption("--next-id <id>")
+    .description("Insert a sibling block immediately before --next-id")
+    .requiredOption("--next-id <id>", "following sibling block id")
     .option("--data-file <path>")
     .option("--cleanup-input-file")
     .option("--data-type <type>", "markdown or dom", "markdown")
@@ -200,7 +205,8 @@ export function registerBlockCommands(
 
   block
     .command("insert-after")
-    .requiredOption("--previous-id <id>")
+    .description("Insert a sibling block immediately after --previous-id")
+    .requiredOption("--previous-id <id>", "preceding sibling block id")
     .option("--data-file <path>")
     .option("--cleanup-input-file")
     .option("--data-type <type>", "markdown or dom", "markdown")
@@ -242,7 +248,8 @@ export function registerBlockCommands(
 
   block
     .command("update")
-    .requiredOption("--id <id>")
+    .description("Replace the content of an existing block by id")
+    .requiredOption("--id <id>", "target block id")
     .option("--data-file <path>")
     .option("--cleanup-input-file")
     .option("--data-type <type>", "markdown or dom", "markdown")
@@ -284,8 +291,9 @@ export function registerBlockCommands(
 
   block
     .command("remove")
-    .requiredOption("--id <id>")
-    .option("--json")
+    .description("Delete a block by id (destructive; requires explicit authorization)")
+    .requiredOption("--id <id>", "target block id")
+    .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { id: string; json?: boolean }) => {
       await executeCommand({
         command: "block.remove",

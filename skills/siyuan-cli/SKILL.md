@@ -1,6 +1,6 @@
 ---
 name: siyuan-cli
-description: Operate SiYuan Note through this project's sy CLI. Use for note search and evidence reading, document/block writes, Attribute View databases, tags/backlinks, templates, assets, exports, embedding configuration, and CLI error recovery. Not for direct HTTP or a different SiYuan integration explicitly requested by the user.
+description: "Operate SiYuan Note via the local sy CLI: search/read notes, edit docs/blocks, Attribute Views, tags, templates, assets, and exports."
 ---
 
 # Siyuan CLI
@@ -17,13 +17,13 @@ description: Operate SiYuan Note through this project's sy CLI. Use for note sea
 | Task | Entry | Read details when needed |
 | --- | --- | --- |
 | Identify the current workspace / list registered paths | `workspace info` / `workspace list` | Read-only; paths belong to the kernel host, and `closed:false` does not identify the current workspace |
-| Read a known block / full document | `block get --id` / `doc export-md --id` | No search needed |
+| Read a known block / full document | `block get --id` / `doc export-md --id` | For long structured docs, check `doc outline --id` first then `workflow read-context` |
 | Resolve a known note path | `doc resolve-path --path`; `path doc-ids --path` for a batch | [Writes and files](references/writes-files-exports.md) for path forms |
 | Find a known title | `search block --query --types document --search-hpath` | [Search](references/search.md) |
 | Find a topic or paraphrased fact | `workflow search --query` | [Search](references/search.md) |
 | Read evidence for several hits | `workflow read-context --ids <csv>` | [Search](references/search.md) for scope, budgets, continuation |
 | Compare or synthesize notes | Focused searches → batch context → assess evidence gaps | [Search](references/search.md) |
-| Count, filter, or aggregate structured data | `sql query --stmt`; `workflow sql-report` adds row count | Read-only SQL; do not estimate totals from search candidates |
+| Count, filter, or aggregate structured data | `sql query --stmt`; `workflow sql-report` adds row count | [Search](references/search.md) for `blocks` SQL schema; do not estimate totals from search candidates |
 | Create a full Markdown document / append to a known parent | `doc create` / `block append`, with stdin | [Writes and files](references/writes-files-exports.md) |
 | Ensure a path exists, optionally append | `workflow doc-upsert` | [Writes and files](references/writes-files-exports.md); appends are not idempotent |
 | Batch append/update operations | `workflow block-batch` | [Writes and files](references/writes-files-exports.md); inspect per-item results |
