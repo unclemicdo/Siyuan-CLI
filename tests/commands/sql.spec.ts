@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCli } from "../../src/cli.js";
+import { SiyuanClient } from "../../src/core/client.js";
 import { assertReadOnlySql } from "../../src/services/sql-safety.js";
+import { sqlReport } from "../../src/workflows/sql-report.js";
 
 describe("sql safety", () => {
   it("accepts select queries", () => {
@@ -187,5 +189,82 @@ describe("sql query", () => {
     expect(process.exitCode).toBe(1);
 
     process.exitCode = previousExitCode;
+  });
+
+  it("preserves kernel limit and truncated metadata in sql query --json meta without changing data shape", async () => {
+    const post = vi.fn(async () => ({
+      data: {
+        code: 0,
+        msg: "",
+        data: [{ id: "b1" }, { id: "b2" }],
+        limit: 64,
+        truncated: true
+      }
+    }));
+    const client = new SiyuanClient({ post } as never);
+    const metaResult = await client.querySqlWithMeta("SELECT id FROM blocks");
+    expect(metaResult).toEqual({
+      data: [{ id: "b1" }, { id: "b2" }],
+      limit: 64,
+      truncated: true
+    });
+    // Existing querySql contract remains unwrapped data.
+    expect(await client.querySql("SELECT id FROM blocks")).toEqual([{ id: "b1" }, { id: "b2" }]);
+
+    const write = vi.fn(() => true);
+    const cli = createCli({
+      sqlApi: {
+        query: async () => [],
+        queryWithMeta: vi.fn(async () => metaResult)
+      },
+      write
+    });
+    cli.exitOverride();
+
+    await cli.parseAsync(["node", "sy", "sql", "query", "--stmt", "SELECT id FROM blocks", "--json"]);
+    const payload = JSON.parse(String(write.mock.calls[0]?.[0] ?? ""));
+    expect(payload.ok).toBe(true);
+    expect(payload.data).toEqual([{ id: "b1" }, { id: "b2" }]);
+    expect(payload.meta).toMatchObject({
+      rowsReturned: 2,
+      limit: 64,
+      truncated: true
+    });
+  });
+
+  it("exposes limit and truncated on workflow sql-report when queryWithMeta is available", async () => {
+    const report = await sqlReport(
+      {
+        query: async () => [],
+        queryWithMeta: async () => ({
+          data: Array.from({ length: 64 }, (_, i) => ({ id: `b${i}` })),
+          limit: 64,
+          truncated: true
+        })
+      },
+      "SELECT id FROM blocks"
+    );
+    expect(report).toMatchObject({
+      rowCount: 64,
+      limit: 64,
+      truncated: true
+    });
+
+    const explicit = await sqlReport(
+      {
+        query: async () => [],
+        queryWithMeta: async () => ({
+          data: [{ id: "b1" }],
+          limit: 0,
+          truncated: false
+        })
+      },
+      "SELECT id FROM blocks LIMIT 500"
+    );
+    expect(explicit).toMatchObject({
+      rowCount: 1,
+      limit: 0,
+      truncated: false
+    });
   });
 });

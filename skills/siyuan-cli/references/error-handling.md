@@ -11,6 +11,7 @@ Inspect `error.code` and `error.details` first. Choose the relevant row; there i
 | `API_RESPONSE_ERROR` | Inspect endpoint and `response_code`; distinguish invalid input, permissions, and kernel compatibility. Do not assume every API error is a network failure. |
 | `API_INVALID_RESPONSE` | Treat the result as unavailable, not zero hits. Check target/version and response contract. |
 | `SQL_UNSAFE` | Use read-only `SELECT`; never route SQL writes through another command to bypass rejection. |
+| SQL `meta.truncated: true` / `data.truncated: true` | Kernel applied its default 64-row cap. Do not treat rows as complete; add an explicit `LIMIT` or use `SELECT count(*)`. See [search.md](search.md#explicit-matching-and-sql). |
 | `VALIDATION_INVALID_OPTION`, unknown option/command | Inspect the specific `--help`; check spelling and linked-build freshness. |
 | `VALIDATION_MISSING_INPUT`, `VALIDATION_CONFLICTING_OPTIONS`, `VALIDATION_INVALID_JSON` | Supply stdin/file content, remove conflicting inputs, or correct JSON. |
 | `VALIDATION_FILE_READ_FAILED` | Check whether the named file exists and is readable by the CLI. If a generated `/tmp`/`$TMPDIR` file is invisible, recreate it at a verified current-directory absolute path or use stdin. Do not presume every file error is sandboxing. |

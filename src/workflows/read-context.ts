@@ -40,6 +40,35 @@ async function mapLimit<T, R>(items: T[], action: (item: T) => Promise<R>): Prom
   return results;
 }
 
+/** Max-min fair water-filling: short contexts release unused budget to longer ones without starving peers. */
+function allocateBudgets(needs: number[], maxChars: number, sectionChars: number): number[] {
+  const caps = needs.map((need) => Math.min(need, sectionChars));
+  const allocations = new Array<number>(needs.length).fill(0);
+  let remaining = maxChars;
+  while (remaining > 0) {
+    const active: number[] = [];
+    for (let i = 0; i < needs.length; i++) {
+      if (allocations[i] < caps[i]) active.push(i);
+    }
+    if (active.length === 0) break;
+    const share = Math.floor(remaining / active.length);
+    if (share === 0) {
+      for (const index of active) {
+        if (remaining <= 0) break;
+        allocations[index] += 1;
+        remaining -= 1;
+      }
+      break;
+    }
+    for (const index of active) {
+      const add = Math.min(caps[index] - allocations[index], share);
+      allocations[index] += add;
+      remaining -= add;
+    }
+  }
+  return allocations;
+}
+
 /** Structural context only: relevance and evidence sufficiency stay with the caller. */
 export async function readContext(api: ReadContextApi, input: ReadContextInput) {
   const ids = [...new Set(input.ids)];
@@ -57,6 +86,7 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
   }
   const signal = AbortSignal.timeout(15_000);
   const errors: { ids: string[]; code: string; message: string }[] = [];
+  const warnings: { code: string; message: string }[] = [];
   const recordError = (targetIds: string[], error: unknown) => {
     errors.push({ ids: targetIds, code: error instanceof SiyuanCliError ? error.code : "INTERNAL_ERROR",
       message: error instanceof Error ? error.message : "Unexpected error" });
@@ -140,22 +170,42 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
         markdown: markdown as Record<string, unknown>, priorities };
     } catch (error) { recordError(group.matches.map((m) => m.id), error); return null; }
   });
-  let remaining = input.maxChars;
   const contexts = [];
   const readable = loaded.filter((result) => result !== null);
+  const needs = readable.map(({ group, selected, markdown }) => {
+    const start = group.scope === "block" ? offset : 0;
+    return selected.reduce((sum, { block }) => {
+      const text = markdown[block.id];
+      if (typeof text !== "string" || !text) return sum;
+      return sum + Math.max(0, text.length - start);
+    }, 0);
+  });
+  const budgets = allocateBudgets(needs, input.maxChars, input.sectionChars);
+  const totalAllocated = budgets.reduce((sum, n) => sum + n, 0);
+  let sectionCharsCapped = false;
   for (const [contextIndex, result] of readable.entries()) {
     const { group, hPath, blocks, allCenters, selected, markdown, priorities } = result;
-    const budget = Math.min(input.sectionChars, Math.floor(remaining / (readable.length - contextIndex)));
+    const budget = budgets[contextIndex];
     let sectionRemaining = budget;
     const output: { id: string; markdown: string; offset: number; totalChars: number; revision: string;
       continuation: { id: string; mode: "block"; offset: number; revision: string } | null }[] = [];
     const emitted = new Set<string>();
-    let priorityRemaining = selected.filter(({ block }) => priorities.has(block.id)).length;
+    const priorityBlocks = selected.filter(({ block }) => {
+      const text = markdown[block.id];
+      return priorities.has(block.id) && typeof text === "string" && text.length > 0;
+    });
+    const priorityNeeds = priorityBlocks.map(({ block }) => {
+      const text = markdown[block.id] as string;
+      const start = group.scope === "block" ? offset : 0;
+      return Math.max(0, text.length - start);
+    });
+    const priorityAlloc = new Map<string, number>();
+    const priorityBudgets = allocateBudgets(priorityNeeds, budget, budget);
+    priorityBlocks.forEach(({ block }, idx) => priorityAlloc.set(block.id, priorityBudgets[idx]));
     for (const { block } of selected) {
       const text = markdown[block.id];
       if (typeof text !== "string" || !text) {
         recordError([block.id], new SiyuanCliError("READ_CONTEXT_NOT_FOUND", "Block Markdown is unavailable"));
-        if (priorities.has(block.id)) priorityRemaining--;
         continue;
       }
       const revision = revisionOf(text);
@@ -167,7 +217,9 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
       if (start > 0 && /[\uDC00-\uDFFF]/.test(text[start] ?? "") && /[\uD800-\uDBFF]/.test(text[start - 1])) {
         throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--offset splits a Unicode surrogate pair");
       }
-      let allowance = priorities.has(block.id) ? Math.floor(sectionRemaining / Math.max(1, priorityRemaining--)) : sectionRemaining;
+      const allowance = priorities.has(block.id)
+        ? Math.min(sectionRemaining, priorityAlloc.get(block.id) ?? 0)
+        : sectionRemaining;
       if (allowance < 1) continue;
       let end = Math.min(text.length, start + allowance);
       // Avoid breaking a Unicode surrogate pair between continuation pages.
@@ -175,7 +227,6 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
       const excerpt = text.slice(start, end);
       if (!excerpt && start < text.length) continue;
       sectionRemaining -= excerpt.length;
-      remaining -= excerpt.length;
       emitted.add(block.id);
       output.push({ id: block.id, markdown: excerpt, offset: start, totalChars: text.length, revision,
         continuation: end < text.length ? { id: block.id, mode: "block", offset: end, revision } : null });
@@ -188,7 +239,6 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
       if (!container) continue;
       const index = output.findIndex((b) => b.id === match.id);
       if (index >= 0) {
-        remaining += output[index].markdown.length;
         output.splice(index, 1);
         coveredBy[match.id] = container.id;
       }
@@ -206,14 +256,37 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
       .sort((a, b) => a.distance - b.distance || a.index - b.index)
       .map(({ block }) => block);
     const uncoveredIds = group.matches.filter((m) => !emitted.has(m.id)).map((m) => m.id);
+    const hasContinuation = output.some((b) => b.continuation !== null);
+    const truncated = omitted.length > 0 || hasContinuation;
+    const cappedBySection =
+      truncated &&
+      input.sectionChars < input.maxChars &&
+      needs[contextIndex] > input.sectionChars &&
+      budget === input.sectionChars &&
+      totalAllocated < input.maxChars;
+    if (cappedBySection) sectionCharsCapped = true;
+    const usedChars = output.reduce((sum, b) => sum + b.markdown.length, 0);
     contexts.push({ id: group.id, rootID: group.rootID, title: group.title, hPath, scope: group.scope,
       matchedIds: group.matches.map((m) => m.id), coveredBy, blocks: output,
+      allocatedChars: budget, usedChars,
+      ...(cappedBySection ? { truncatedBy: "section-chars" as const } : {}),
       omitted: { count: omitted.length, nextIds: omitted.slice(0, 20).map((b) => b.id), idsTruncated: omitted.length > 20 }, uncoveredIds,
-      truncated: omitted.length > 0 || output.some((b) => b.continuation !== null) });
+      truncated });
+  }
+  if (sectionCharsCapped) {
+    const message =
+      input.sectionChars >= 50_000
+        ? `Output was capped at the maximum --section-chars=${input.sectionChars} while --max-chars=${input.maxChars} still had unused budget. Use doc export-md for full documents or --mode block continuation for long blocks.`
+        : `Output was capped by --section-chars=${input.sectionChars} while --max-chars=${input.maxChars} still had unused budget. Raise both --max-chars and --section-chars to read more per context.`;
+    warnings.push({
+      code: "SECTION_CHARS_CAPPED",
+      message
+    });
   }
   if (!contexts.some((context) => context.blocks.length > 0)) {
     throw new SiyuanCliError("READ_CONTEXT_ALL_FAILED", "No readable context was returned", { errors });
   }
+  const returnedChars = contexts.reduce((sum, context) => sum + context.usedChars, 0);
   return { status: errors.length || contexts.some((c) => c.truncated) ? "partial" : "complete",
-    requestedIds: ids, returnedChars: input.maxChars - remaining, contexts, errors };
+    requestedIds: ids, returnedChars, contexts, warnings, errors };
 }

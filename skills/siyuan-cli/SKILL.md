@@ -17,17 +17,18 @@ description: "Operate SiYuan Note via the local sy CLI: search/read notes, edit 
 | Task | Entry | Read details when needed |
 | --- | --- | --- |
 | Identify the current workspace / list registered paths | `workspace info` / `workspace list` | Read-only; paths belong to the kernel host, and `closed:false` does not identify the current workspace |
+| List notebooks / resolve a notebook name to id | `notebook list` | Use `notebook list` (not `notebook ls`); there is no `doc list` — list docs via `search block --notebook <id> --types document` or `sql query` |
 | Read a known block / full document | `block get --id` / `doc export-md --id` | For long structured docs, check `doc outline --id` first then `workflow read-context` |
-| Resolve a known note path | `doc resolve-path --path`; `path doc-ids --path` for a batch | [Writes and files](references/writes-files-exports.md) for path forms |
+| Resolve a known note path / map a block id to doc id | `doc resolve-path --path`; `path block-doc --id` | `doc resolve-path` takes note paths only (not `--id`); hits already carry `rootID`. See [Writes and files](references/writes-files-exports.md) |
 | Find a known title | `search block --query --types document --search-hpath` | [Search](references/search.md) |
 | Find a topic or paraphrased fact | `workflow search --query` | [Search](references/search.md) |
 | Read evidence for several hits | `workflow read-context --ids <csv>` | [Search](references/search.md) for scope, budgets, continuation |
 | Compare or synthesize notes | Focused searches → batch context → assess evidence gaps | [Search](references/search.md) |
-| Count, filter, or aggregate structured data | `sql query --stmt`; `workflow sql-report` adds row count | [Search](references/search.md) for `blocks` SQL schema; do not estimate totals from search candidates |
+| Count, filter, or aggregate structured data | `sql query --stmt`; `workflow sql-report` adds row count | Without explicit `LIMIT`, kernel caps at 64 rows (`meta.truncated:true`). See [Search](references/search.md) for `blocks` SQL schema |
 | Create a full Markdown document / append to a known parent | `doc create` / `block append`, with stdin | [Writes and files](references/writes-files-exports.md) |
 | Ensure a path exists, optionally append | `workflow doc-upsert` | [Writes and files](references/writes-files-exports.md); appends are not idempotent |
 | Batch append/update operations | `workflow block-batch` | [Writes and files](references/writes-files-exports.md); inspect per-item results |
-| Read/change an AV database or its rows/columns | `av ...` | [AV](references/av-rendering.md) |
+| Read/change an AV database or its rows/columns | `av ...` | Discover with `av search --keyword` (not `av list` or `--query`); see [AV](references/av-rendering.md) |
 | Tags, backlinks, mentions, graph, reference migration | `tag ...`, `ref ...`, `graph ...` | [Tags, links, graphs](references/tags-links-graphs.md) |
 | Semantic-only search or embedding model/index operations | `embedding ...` | [Embedding](references/embedding.md) |
 | Templates, managed files, asset upload, resource export | `template ...`, `file ...`, `asset upload`, `export resources` | [Writes and files](references/writes-files-exports.md) |

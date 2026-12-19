@@ -15,9 +15,9 @@ Do not run every diagnostic for each query. Inspect a specific signal: `stat` fo
 
 ## Search and coverage limits
 
-`embedding search` accepts `--notebook`, `--types <csv>`, `--page`, and `--page-size`; verify less common flags with `--help`. Notebook filtering maps to kernel `paths`.
+`embedding search` accepts `--notebook`, `--types <csv>`, `--page`, and `--page-size`; verify less common flags with `--help`. Notebook filtering maps to kernel `paths`. The kernel semantic endpoint does **not** return similarity scores: any query returns nearest-neighbor candidates, including irrelevant or non-existent topics. Never use non-empty `embedding search` results as standalone proof that a fact exists — verify with keyword search, SQL, or source reads.
 
-`embedding stat` includes indexed, pending, failed, and ignored counts. Ignored blocks are excluded from semantic retrieval. A finished index is not a proof that a query is relevant or exhaustive.
+`embedding stat` includes indexed, pending, failed, and ignored counts. Ignored blocks (`ignoredByLen`, `ignoredByConfig`) are excluded from semantic retrieval even when `indexComplete` is `true`. A finished index is not a proof that a query is relevant or exhaustive.
 
 `embedding get` returns `data.rerank: {enabled, candidateCount, apiKeySet}`. The candidate count bounds the kernel's semantic pool; larger page sizes do not remove that ceiling. Raising it can increase recall and processing cost; latency depends on the provider and workload, not a guaranteed linear formula.
 

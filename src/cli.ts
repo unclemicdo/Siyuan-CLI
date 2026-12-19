@@ -422,6 +422,7 @@ function createDefaultNotebookApi(createClient: () => SiyuanClient): NotebookApi
 function createDefaultSqlApi(createClient: () => SiyuanClient): SqlApi {
   return {
     query: async (stmt: string) => createClient().querySql(stmt),
+    queryWithMeta: async (stmt: string) => createClient().querySqlWithMeta(stmt),
     flush: async () => createClient().flushTransaction()
   };
 }
@@ -626,6 +627,7 @@ function createDefaultWorkflowApi(createClient: () => SiyuanClient): WorkflowApi
       const result = await createClient().querySql(stmt);
       return Array.isArray(result) ? result : [];
     },
+    queryWithMeta: async (stmt: string) => createClient().querySqlWithMeta(stmt),
     semanticSearchBlock: async (input) => createClient().semanticSearchBlock(input),
     fullTextSearchBlock: async (input) => createClient().fullTextSearchBlock(input),
     getEmbeddingStat: async (signal) => createClient().getEmbeddingStat(signal)
@@ -725,6 +727,11 @@ function bindNotebookApi(
 function bindSqlApi(sqlApi: Partial<SqlApi>, fallback: SqlApi): SqlApi {
   return {
     query: sqlApi.query?.bind(sqlApi) ?? fallback.query,
+    ...(sqlApi.queryWithMeta
+      ? { queryWithMeta: sqlApi.queryWithMeta.bind(sqlApi) }
+      : sqlApi.query
+        ? {}
+        : { queryWithMeta: fallback.queryWithMeta }),
     flush: sqlApi.flush?.bind(sqlApi) ?? fallback.flush
   };
 }
@@ -844,6 +851,11 @@ function bindWorkflowApi(
     appendBlock: workflowApi.appendBlock?.bind(workflowApi) ?? fallback.appendBlock,
     updateBlock: workflowApi.updateBlock?.bind(workflowApi) ?? fallback.updateBlock,
     query: workflowApi.query?.bind(workflowApi) ?? fallback.query,
+    ...(workflowApi.queryWithMeta
+      ? { queryWithMeta: workflowApi.queryWithMeta.bind(workflowApi) }
+      : workflowApi.query
+        ? {}
+        : { queryWithMeta: fallback.queryWithMeta }),
     semanticSearchBlock:
       workflowApi.semanticSearchBlock?.bind(workflowApi) ??
       fallback.semanticSearchBlock,

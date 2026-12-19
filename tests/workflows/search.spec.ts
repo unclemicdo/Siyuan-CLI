@@ -3,6 +3,8 @@ import { createCli } from "../../src/cli.js";
 import { SiyuanCliError } from "../../src/core/errors.js";
 import type { WorkflowApi } from "../../src/commands/workflow.js";
 import {
+  buildSafeOrSuggestion,
+  DEFAULT_CHILDREN_PER_DOC,
   FUSION_FETCH_MIN,
   GROUP_BY_DOC_FETCH_MIN,
   searchWorkflow
@@ -653,5 +655,110 @@ describe("workflow search", () => {
       ok: false,
       error: { code: "VALIDATION_INVALID_OPTION" }
     });
+  });
+
+  it("reports semantic disabled, incomplete index, ignored coverage, and semantic-only warnings with object contract", async () => {
+    const disabled = await searchWorkflow(
+      workflowApiOver({
+        getEmbeddingStat: async () => statOver({ enabled: false, indexed: 0, total: 100 }),
+        semanticSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 }),
+        fullTextSearchBlock: async () => ({ blocks: [block("k1")], matchedBlockCount: 1 })
+      }) as WorkflowApi,
+      { query: "alpha", pageSize: 10 }
+    );
+    expect(disabled.status).toBe("complete");
+    expect(disabled.engines.semantic).toMatchObject({ ok: true, enabled: false, status: "disabled" });
+    expect(disabled.warnings).toContainEqual(expect.objectContaining({ code: "SEMANTIC_DISABLED" }));
+
+    const incomplete = await searchWorkflow(
+      workflowApiOver({
+        getEmbeddingStat: async () => statOver({ enabled: true, indexed: 70, pending: 10, failed: 2, ignoredByLen: 18 }),
+        semanticSearchBlock: async () => ({ blocks: [block("s1")], matchedBlockCount: 1 }),
+        fullTextSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 })
+      }) as WorkflowApi,
+      { query: "量子咖啡机 采购负责人", pageSize: 10 }
+    );
+    expect(incomplete.engines.semantic).toMatchObject({ ok: true, enabled: true, status: "enabled" });
+    const codes = incomplete.warnings.map((w) => w.code);
+    expect(codes).toContain("SEMANTIC_INDEX_INCOMPLETE");
+    expect(codes).toContain("SEMANTIC_INDEX_COVERAGE_PARTIAL");
+    expect(codes).toContain("SEMANTIC_ONLY_RESULTS_VERIFY");
+    expect(codes).toContain("MULTI_TERM_KEYWORD_ZERO");
+    expect(incomplete.suggestedQuery).toBe("量子咖啡机 OR 采购负责人");
+
+    // All warnings keep the { code, message } object shape.
+    expect(incomplete.warnings.every((w) => typeof w.code === "string" && typeof w.message === "string")).toBe(true);
+  });
+
+  it("emits safe multi-term OR suggestion only for default keyword method and simple terms", async () => {
+    expect(buildSafeOrSuggestion("灰度方案 采购审批")).toBe("灰度方案 OR 采购审批");
+    expect(buildSafeOrSuggestion("火星烤面包机 飞船保修单？")).toBe("火星烤面包机 OR 飞船保修单");
+    expect(buildSafeOrSuggestion("single")).toBeNull();
+    expect(buildSafeOrSuggestion("灰度方案 OR 采购审批")).toBeNull();
+    expect(buildSafeOrSuggestion('"exact phrase" other')).toBeNull();
+    expect(buildSafeOrSuggestion("foo -bar")).toBeNull();
+    expect(buildSafeOrSuggestion("foo* bar")).toBeNull();
+    expect(buildSafeOrSuggestion("#AI# 笔记")).toBeNull();
+
+    const explicitQuery = await searchWorkflow(
+      workflowApiOver({
+        semanticSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 }),
+        fullTextSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 })
+      }) as WorkflowApi,
+      { query: "灰度方案 采购审批", keywordMethod: "query", pageSize: 10 }
+    );
+    expect(explicitQuery.suggestedQuery).toBeUndefined();
+    expect(explicitQuery.warnings.map((w) => w.code)).not.toContain("MULTI_TERM_KEYWORD_ZERO");
+  });
+
+  it("caps children per doc in --group-by doc while preserving totals and doc-level source attribution", async () => {
+    const hotKw = Array.from({ length: 12 }, (_, i) => ({
+      ...block(`h-${i}`),
+      rootID: "doc-hot"
+    }));
+    const api = workflowApiOver({
+      semanticSearchBlock: async () => ({
+        blocks: [{ ...block("h-11"), rootID: "doc-hot" }],
+        matchedBlockCount: 1
+      }),
+      fullTextSearchBlock: async () => ({
+        blocks: hotKw,
+        matchedBlockCount: 12
+      })
+    }) as WorkflowApi;
+
+    const capped = await searchWorkflow(api, { query: "q", pageSize: 10, groupByDoc: true });
+    expect(DEFAULT_CHILDREN_PER_DOC).toBe(5);
+    expect(capped.results[0]).toMatchObject({
+      rootID: "doc-hot",
+      source: "both",
+      childrenTotal: 12,
+      omittedChildrenCount: 7
+    });
+    expect((capped.results[0] as { children: unknown[] }).children).toHaveLength(5);
+
+    const uncapped = await searchWorkflow(api, {
+      query: "q",
+      pageSize: 10,
+      groupByDoc: true,
+      childrenPerDoc: 0
+    });
+    expect(uncapped.results[0]).toMatchObject({
+      childrenTotal: 12,
+      omittedChildrenCount: 0
+    });
+    expect((uncapped.results[0] as { children: unknown[] }).children).toHaveLength(12);
+
+    const write = vi.fn(() => true);
+    const cli = createCli({ workflowApi: api, write });
+    cli.exitOverride();
+    await cli.parseAsync([
+      "node", "sy", "workflow", "search",
+      "--query", "q", "--group-by", "doc", "--children-per-doc", "3", "--json"
+    ]);
+    const payload = parseWritten(write, 0) as { data: { results: { childrenTotal: number; omittedChildrenCount: number; children: unknown[] }[] } };
+    expect(payload.data.results[0].children).toHaveLength(3);
+    expect(payload.data.results[0].childrenTotal).toBe(12);
+    expect(payload.data.results[0].omittedChildrenCount).toBe(9);
   });
 });

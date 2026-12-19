@@ -19,6 +19,7 @@ import {
   requireNonEmptyQuery
 } from "../utils/search-args.js";
 import { docUpsert } from "../workflows/doc-upsert.js";
+import type { SqlQueryResult } from "../core/types.js";
 import { sqlReport } from "../workflows/sql-report.js";
 
 const blockBatchSchema = z.array(
@@ -68,6 +69,7 @@ export interface WorkflowApi extends ReadContextApi {
   }) => Promise<unknown>;
   getEmbeddingStat: (signal?: AbortSignal) => Promise<unknown>;
   query: (stmt: string) => Promise<unknown[]>;
+  queryWithMeta?: (stmt: string) => Promise<SqlQueryResult>;
  }
 
 export interface WorkflowCommandDeps {
@@ -86,20 +88,23 @@ export function registerWorkflowCommands(
     .requiredOption("--ids <csv>", "1-20 comma-separated block ids")
     .option("--mode <name>", "auto (section/siblings) or block", "auto")
     .option("--max-chars <n>", "total Markdown character budget", "12000")
-    .option("--section-chars <n>", "Markdown character budget per context", "6000")
+    .option("--section-chars <n>", "per-context Markdown cap (defaults to --max-chars, capped at 50000)")
     .option("--offset <n>", "continue a single block at a UTF-16 character offset", "0")
     .option("--revision <hash>", "reject continuation if the block changed")
     .option("--json")
-    .action(async (options: { ids: string; mode: string; maxChars: string; sectionChars: string;
+    .action(async (options: { ids: string; mode: string; maxChars: string; sectionChars?: string;
       offset: string; revision?: string; json?: boolean }) => {
       await executeCommand({ command: "workflow.read-context", json: options.json, write: deps.write,
         action: async () => {
           if (options.mode !== "auto" && options.mode !== "block") {
             throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--mode must be auto or block");
           }
+          const maxChars = parsePositiveInt(options.maxChars, "--max-chars", 1);
+          const sectionChars = options.sectionChars !== undefined
+            ? parsePositiveInt(options.sectionChars, "--section-chars", 1)
+            : Math.min(50_000, maxChars);
           return readContext(deps.workflowApi, { ids: options.ids.split(",").map((id) => id.trim()),
-            mode: options.mode, maxChars: parsePositiveInt(options.maxChars, "--max-chars", 1),
-            sectionChars: parsePositiveInt(options.sectionChars, "--section-chars", 1),
+            mode: options.mode, maxChars, sectionChars,
             offset: parsePositiveInt(options.offset, "--offset", 0), revision: options.revision });
         } });
     });
@@ -186,7 +191,7 @@ export function registerWorkflowCommands(
 
   workflow
     .command("sql-report")
-    .description("Run a read-only SQL SELECT query and return rows together with rowCount")
+    .description("Run a read-only SQL SELECT query and return rows together with rowCount, limit, and truncated")
     .requiredOption("--stmt <sql>", "read-only SQL SELECT statement")
     .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { stmt: string; json?: boolean }) => {
@@ -206,6 +211,7 @@ export function registerWorkflowCommands(
     .option("--notebook <id>", "restrict both engines to one notebook id")
     .option("--types <csv>", "block types, e.g. document,heading")
     .option("--group-by <name>", "doc to group results by document")
+    .option("--children-per-doc <n>", "max child hits per document when --group-by doc (0=all)", "5")
     .option("--keyword-method <name>", "keyword engine syntax: keyword (default) or query (AND/OR)", "keyword")
     .option("--exclude-docs <csv>", "comma-separated root document ids to exclude client-side")
     .option("--semantic-timeout <seconds>", "semantic engine time budget", "10")
@@ -218,6 +224,7 @@ export function registerWorkflowCommands(
         notebook?: string;
         types?: string;
         groupBy?: string;
+        childrenPerDoc: string;
         keywordMethod: string;
         excludeDocs?: string;
         semanticTimeout: string;
@@ -241,6 +248,7 @@ export function registerWorkflowCommands(
               notebook: options.notebook,
               types: parseTypesCsv(options.types),
               groupByDoc: parseGroupByName(options.groupBy) === 1,
+              childrenPerDoc: parsePositiveInt(options.childrenPerDoc, "--children-per-doc", 0),
               keywordMethod: options.keywordMethod,
               ...(excludeDocs !== undefined ? { excludeDocs } : {}),
               semanticTimeoutMs:

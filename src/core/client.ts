@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { isAxiosError, type AxiosInstance } from "axios";
 import { SiyuanCliError } from "./errors.js";
-import type { SiyuanEnvelope } from "./types.js";
+import type { SiyuanEnvelope, SqlQueryResult } from "./types.js";
 
 export class SiyuanClient {
   constructor(private readonly http: AxiosInstance) {}
@@ -584,11 +584,33 @@ export class SiyuanClient {
     return this.post("/api/query/sql", { stmt });
   }
 
+  async querySqlWithMeta(stmt: string): Promise<SqlQueryResult> {
+    const envelope = await this.postEnvelope<unknown>("/api/query/sql", { stmt });
+    return {
+      data: envelope.data,
+      ...(typeof envelope.limit === "number" && Number.isFinite(envelope.limit)
+        ? { limit: envelope.limit }
+        : {}),
+      ...(typeof envelope.truncated === "boolean"
+        ? { truncated: envelope.truncated }
+        : {})
+    };
+  }
+
   async post<T>(
     endpoint: string,
     body: unknown,
     config?: { headers?: Record<string, string | undefined>; signal?: AbortSignal }
   ): Promise<T> {
+    const envelope = await this.postEnvelope<T>(endpoint, body, config);
+    return envelope.data;
+  }
+
+  private async postEnvelope<T>(
+    endpoint: string,
+    body: unknown,
+    config?: { headers?: Record<string, string | undefined>; signal?: AbortSignal }
+  ): Promise<SiyuanEnvelope<T>> {
     try {
       const response = config
         ? await this.http.post<SiyuanEnvelope<T>>(endpoint, body, config)
@@ -610,7 +632,7 @@ export class SiyuanClient {
         });
       }
 
-      return envelope.data;
+      return envelope;
     } catch (error) {
       if (error instanceof SiyuanCliError) {
         throw error;

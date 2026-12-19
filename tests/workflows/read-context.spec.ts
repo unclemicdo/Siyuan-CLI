@@ -103,4 +103,56 @@ describe("read context", () => {
     await createCli({ workflowApi: apiOver(), write }).parseAsync(["workflow", "read-context", "--ids", id(3), "--max-chars", "10", "--json"], { from: "user" });
     expect(JSON.parse(write.mock.calls[0][0])).toMatchObject({ ok: true, command: "workflow.read-context", data: { status: "partial", returnedChars: 10 } });
   });
+  it("reclaims unused budget from short contexts so a long block keeps its tail fact", async () => {
+    const longText = "a".repeat(8056) + "TARGET_FACT_HERE" + "b".repeat(1683); // 9755 chars
+    const shortText = "s".repeat(205);
+    const api = apiOver({
+      getBlockBreadcrumb: async (target) => [row(Number(target.slice(-7)) + 10, "NodeDocument"), { id: target }],
+      getChildBlocks: async () => [],
+      getBlockKramdowns: async (ids) => Object.fromEntries(ids.map((key) => [key, key === id(3) ? longText : shortText]))
+    });
+    const result = await readContext(api, { ids: [id(3), id(4)], maxChars: 12000, sectionChars: 12000 });
+    expect(result.status).toBe("complete");
+    expect(result.warnings).toEqual([]);
+    expect(result.contexts[0].blocks[0].markdown).toContain("TARGET_FACT_HERE");
+    expect(result.contexts[0].blocks[0].continuation).toBeNull();
+    expect(result.contexts[1].blocks[0].markdown.length).toBe(205);
+    expect(result.returnedChars).toBe(9755 + 205);
+  });
+  it("defaults CLI --section-chars to --max-chars and warns when explicit --section-chars clips with spare budget", async () => {
+    const longText = "z".repeat(9755);
+    const api = apiOver({
+      getBlockBreadcrumb: async (target) => [row(10, "NodeDocument"), { id: target }],
+      getChildBlocks: async () => [],
+      getBlockKramdowns: async (ids) => Object.fromEntries(ids.map((key) => [key, longText]))
+    });
+    const write = vi.fn(() => true);
+    const cli = createCli({ workflowApi: api, write });
+    cli.exitOverride();
+
+    // Without --section-chars, --max-chars 20000 reads the whole 9755-char block.
+    await cli.parseAsync(["workflow", "read-context", "--ids", id(3), "--max-chars", "20000", "--json"], { from: "user" });
+    const full = JSON.parse(write.mock.calls[0][0]);
+    expect(full.data.returnedChars).toBe(9755);
+    expect(full.data.warnings).toEqual([]);
+
+    // With explicit --section-chars 6000 under --max-chars 20000, emit SECTION_CHARS_CAPPED.
+    await cli.parseAsync(["workflow", "read-context", "--ids", id(3), "--max-chars", "20000", "--section-chars", "6000", "--json"], { from: "user" });
+    const capped = JSON.parse(write.mock.calls[1][0]);
+    expect(capped.data.returnedChars).toBe(6000);
+    expect(capped.data.contexts[0].truncatedBy).toBe("section-chars");
+    expect(capped.data.warnings).toContainEqual(expect.objectContaining({ code: "SECTION_CHARS_CAPPED" }));
+  });
+  it("guides callers to export-md or block continuation when capped at the 50000 section-chars ceiling", async () => {
+    const huge = "q".repeat(55_000);
+    const api = apiOver({
+      getBlockBreadcrumb: async (target) => [row(10, "NodeDocument"), { id: target }],
+      getChildBlocks: async () => [],
+      getBlockKramdowns: async (ids) => Object.fromEntries(ids.map((key) => [key, huge]))
+    });
+    const result = await readContext(api, { ids: [id(3)], maxChars: 100_000, sectionChars: 50_000 });
+    expect(result.contexts[0].truncatedBy).toBe("section-chars");
+    expect(result.warnings[0]?.code).toBe("SECTION_CHARS_CAPPED");
+    expect(result.warnings[0]?.message).toContain("doc export-md");
+  });
 });

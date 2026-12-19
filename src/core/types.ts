@@ -26,6 +26,7 @@ export interface CommandSuccess<T> {
   data: T;
   meta: {
     duration_ms: number;
+    [key: string]: JsonValue | undefined;
   };
 }
 
@@ -43,4 +44,12 @@ export interface SiyuanEnvelope<T> {
   code: number;
   msg: string;
   data: T;
+  limit?: number;
+  truncated?: boolean;
+}
+
+export interface SqlQueryResult {
+  data: unknown;
+  limit?: number;
+  truncated?: boolean;
 }

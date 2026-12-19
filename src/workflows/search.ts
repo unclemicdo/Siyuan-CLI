@@ -6,6 +6,7 @@ export interface SearchWorkflowInput {
   notebook?: string;
   types?: Record<string, boolean>;
   groupByDoc?: boolean;
+  childrenPerDoc?: number;
   keywordMethod?: "keyword" | "query";
   excludeDocs?: string[];
   pageSize: number;
@@ -57,6 +58,8 @@ interface EngineOutcome {
   count: number;
   matchedBlockCount: number | null;
   error: EngineError | null;
+  enabled?: boolean;
+  status?: "enabled" | "disabled" | "error" | "unknown";
 }
 
 interface BlockResult {
@@ -76,6 +79,8 @@ interface BlockResult {
 
 interface MergedResult extends BlockResult {
   children?: BlockResult[];
+  childrenTotal?: number;
+  omittedChildrenCount?: number;
 }
 
 type Source = BlockResult["source"];
@@ -240,7 +245,30 @@ const RRF_K = 60;
 // results are truncated back to --page-size before output.
 export const FUSION_FETCH_MIN = 30;
 export const GROUP_BY_DOC_FETCH_MIN = 60;
+export const DEFAULT_CHILDREN_PER_DOC = 5;
 const GROUP_BY_DOC_FETCH_MULTIPLIER = 4;
+const UNSAFE_QUERY_TERM_RE = /["'()*?:~^+\-\\[\]{}|&!<>/#;]/;
+const BOOLEAN_OPERATOR_RE = /^(?:AND|OR|NOT)$/i;
+const EDGE_CJK_PUNCT_RE = /^[，。？！；：、]+|[，。？！；：、]+$/g;
+
+export function buildSafeOrSuggestion(query: string): string | null {
+  const rawTerms = query.trim().split(/\s+/).filter(Boolean);
+  if (rawTerms.length < 2) {
+    return null;
+  }
+  const terms: string[] = [];
+  for (const raw of rawTerms) {
+    if (UNSAFE_QUERY_TERM_RE.test(raw)) {
+      return null;
+    }
+    const cleaned = raw.replace(EDGE_CJK_PUNCT_RE, "");
+    if (!cleaned || BOOLEAN_OPERATOR_RE.test(cleaned)) {
+      return null;
+    }
+    terms.push(cleaned);
+  }
+  return terms.join(" OR ");
+}
 
 interface FusedBlock extends BlockResult {
   semanticRank: number | null;
@@ -379,12 +407,22 @@ function groupByDocument(blocks: FusedBlock[]): FusedDoc[] {
   );
 }
 
-function toPlainResult(result: FusedBlock | FusedDoc): MergedResult {
+function toPlainResult(
+  result: FusedBlock | FusedDoc,
+  childrenPerDoc: number
+): MergedResult {
   if ("children" in result) {
+    const childrenTotal = result.children.length;
+    const visibleChildren =
+      childrenPerDoc === 0
+        ? result.children
+        : result.children.slice(0, childrenPerDoc);
     return {
       ...result.doc,
       source: result.source,
-      children: result.children.map(toPlainBlock)
+      childrenTotal,
+      omittedChildrenCount: childrenTotal - visibleChildren.length,
+      children: visibleChildren.map(toPlainBlock)
     };
   }
   return toPlainBlock(result);
@@ -431,6 +469,10 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
   if (keywordMethod !== "keyword" && keywordMethod !== "query") {
     throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--keyword-method must be keyword or query");
   }
+  const childrenPerDoc = input.childrenPerDoc ?? DEFAULT_CHILDREN_PER_DOC;
+  if (!Number.isSafeInteger(childrenPerDoc) || childrenPerDoc < 0 || childrenPerDoc > 5000) {
+    throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "--children-per-doc must be an integer 0-5000 (0=all)");
+  }
   const excludeDocs = input.excludeDocs
     ? [...new Set(input.excludeDocs.map((id) => id.trim()).filter(Boolean))]
     : [];
@@ -457,7 +499,23 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
   const keyword = validateSearchResult(keywordRaw);
   const semanticBlocks = semantic.ok ? asRecords(asRecord(semantic.data).blocks) : [];
   const keywordBlocks = keyword.ok ? asRecords(asRecord(keyword.data).blocks) : [];
-  const engines = { semantic: toOutcome(semantic, semanticBlocks), keyword: toOutcome(keyword, keywordBlocks) };
+  const confidence = stat.ok ? confidenceFrom(asRecord(stat.data)) : null;
+  const semanticOutcome = toOutcome(semantic, semanticBlocks);
+  if (confidence?.enabled === false) {
+    semanticOutcome.enabled = false;
+    semanticOutcome.status = semantic.ok ? "disabled" : "error";
+  } else if (confidence?.enabled === true) {
+    semanticOutcome.enabled = true;
+    semanticOutcome.status = semantic.ok ? "enabled" : "error";
+  } else if (!semantic.ok) {
+    semanticOutcome.status = "error";
+  } else {
+    semanticOutcome.status = "unknown";
+  }
+  const engines = {
+    semantic: semanticOutcome,
+    keyword: toOutcome(keyword, keywordBlocks)
+  };
   if (!semantic.ok && !keyword.ok) {
     throw new SiyuanCliError("SEARCH_ALL_ENGINES_FAILED", "Both search engines failed; this is not an empty search result", {
       engines: { semantic: { ...engines.semantic, error: semantic.error ? { ...semantic.error } : null },
@@ -471,16 +529,58 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
   const excludedCount = mergedAll.length - merged.length;
   const fused = input.groupByDoc === true ? groupByDocument(merged) : merged;
   const start = (page - 1) * input.pageSize;
-  const results = fused.slice(start, start + input.pageSize).map(toPlainResult);
+  const results = fused
+    .slice(start, start + input.pageSize)
+    .map((item) => toPlainResult(item, childrenPerDoc));
+  const counts = countSources(results);
+  const warnings: EngineError[] = stat.ok ? [] : [stat.error];
+  if (confidence?.enabled === false) {
+    warnings.push({
+      code: "SEMANTIC_DISABLED",
+      message:
+        "Semantic search is disabled; results come from keyword search only. status='complete' means configured engines executed, not that semantic retrieval ran."
+    });
+  } else if (confidence?.enabled === true) {
+    if (confidence.indexComplete === false) {
+      warnings.push({
+        code: "SEMANTIC_INDEX_INCOMPLETE",
+        message: `Semantic index is incomplete (pending=${confidence.pending ?? "unknown"}, failed=${confidence.failed ?? "unknown"}). Unindexed blocks are unavailable to semantic retrieval.`
+      });
+    }
+    if ((confidence.ignoredByLen ?? 0) > 0 || (confidence.ignoredByConfig ?? 0) > 0) {
+      warnings.push({
+        code: "SEMANTIC_INDEX_COVERAGE_PARTIAL",
+        message: `Semantic index excludes ${confidence.ignoredByLen ?? 0} block(s) by length and ${confidence.ignoredByConfig ?? 0} by config; indexComplete=true does not mean every block is semantically indexed.`
+      });
+    }
+  }
+  if (engines.keyword.count === 0 && counts.semanticOnly > 0) {
+    warnings.push({
+      code: "SEMANTIC_ONLY_RESULTS_VERIFY",
+      message:
+        "Keyword search returned 0 hits; returned results are semantic-only nearest neighbors without similarity scores. Verify source blocks before treating them as facts or proof of presence/absence."
+    });
+  }
+  const suggestedQuery =
+    keywordMethod === "keyword" && engines.keyword.ok && engines.keyword.count === 0
+      ? buildSafeOrSuggestion(input.query)
+      : null;
+  if (suggestedQuery !== null) {
+    warnings.push({
+      code: "MULTI_TERM_KEYWORD_ZERO",
+      message: `Default keyword search returned 0 hits for multiple terms. Retry explicitly with --keyword-method query and --query "${suggestedQuery}" for OR matching; OR hits may match only a subset of terms.`
+    });
+  }
   const more = fused.length > start + input.pageSize ||
     Object.values(engines).some((engine) => engine.ok && engine.matchedBlockCount !== null && engine.matchedBlockCount > engine.count);
   return {
     query: input.query,
     status: semantic.ok && keyword.ok ? "complete" : "degraded",
     engines,
-    confidence: stat.ok ? confidenceFrom(asRecord(stat.data)) : null,
-    warnings: stat.ok ? [] : [stat.error],
-    counts: countSources(results),
+    confidence,
+    warnings,
+    ...(suggestedQuery !== null ? { suggestedQuery } : {}),
+    counts,
     pagination: { page, pageSize: input.pageSize, candidateCount: fused.length,
       truncated: more, nextPage: more && results.length > 0 ? page + 1 : null,
       scope: "candidate-window", orderingStable: false,

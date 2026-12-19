@@ -1,10 +1,12 @@
 import { Command } from "commander";
 import { SiyuanCliError } from "../core/errors.js";
 import { formatFailure, formatSuccess } from "../core/output.js";
+import type { JsonValue, SqlQueryResult } from "../core/types.js";
 import { assertReadOnlySql } from "../services/sql-safety.js";
 
 export interface SqlApi {
   query: (stmt: string) => Promise<unknown>;
+  queryWithMeta?: (stmt: string) => Promise<SqlQueryResult>;
   flush: () => Promise<unknown>;
 }
 
@@ -19,17 +21,36 @@ export function registerSqlCommands(program: Command, deps: SqlCommandDeps): voi
   sql
     .command("query")
     .description(
-      "Run read-only SQL SELECT on SiYuan SQLite (blocks.type uses single letters: d=doc, h=heading, p=paragraph, l=list, i=listItem, c=code, t=table, b=blockquote; created/updated use 14-digit YYYYMMDDHHmmss)"
+      "Run read-only SQL SELECT on SiYuan SQLite (without explicit LIMIT, kernel caps at 64 rows and sets meta.truncated=true in --json mode; blocks.type uses single letters: d=doc, h=heading, p=paragraph, l=list, i=listItem, c=code, t=table, b=blockquote; created/updated use 14-digit YYYYMMDDHHmmss)"
     )
     .requiredOption("--stmt <sql>", "read-only SQL SELECT statement")
     .option("--json", "wrap output in the standard CLI JSON envelope")
     .action(async (options: { stmt: string; json?: boolean }) => {
-      await executeCommand({
+      await executeCommandWithMeta({
         command: "sql.query",
         json: options.json,
         action: async () => {
           const stmt = assertReadOnlySql(options.stmt);
-          return deps.sqlApi.query(stmt);
+          if (deps.sqlApi.queryWithMeta) {
+            const result = await deps.sqlApi.queryWithMeta(stmt);
+            const meta: Record<string, JsonValue> = {};
+            if (Array.isArray(result.data)) {
+              meta.rowsReturned = result.data.length;
+            }
+            if (typeof result.limit === "number") {
+              meta.limit = result.limit;
+            }
+            if (typeof result.truncated === "boolean") {
+              meta.truncated = result.truncated;
+            }
+            return { data: result.data, meta };
+          }
+          const data = await deps.sqlApi.query(stmt);
+          const meta: Record<string, JsonValue> = {};
+          if (Array.isArray(data)) {
+            meta.rowsReturned = data.length;
+          }
+          return { data, meta };
         },
         write: deps.write
       });
@@ -80,12 +101,25 @@ async function executeCommand(input: {
   write: (value: string) => boolean;
   durationMs?: number;
 }): Promise<void> {
+  await executeCommandWithMeta({
+    ...input,
+    action: async () => ({ data: await input.action() })
+  });
+}
+
+async function executeCommandWithMeta(input: {
+  command: string;
+  json?: boolean;
+  action: () => Promise<{ data: unknown; meta?: Record<string, JsonValue> }>;
+  write: (value: string) => boolean;
+  durationMs?: number;
+}): Promise<void> {
   try {
     const started = Date.now();
-    const data = await input.action();
+    const { data, meta } = await input.action();
     const duration =
       input.durationMs !== undefined ? input.durationMs : Date.now() - started;
-    const payload = formatSuccess(input.command, data, duration);
+    const payload = formatSuccess(input.command, data, duration, meta);
     const output = input.json
       ? JSON.stringify(payload)
       : JSON.stringify(payload.data);

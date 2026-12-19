@@ -4,13 +4,17 @@ import { SiyuanCliError } from "./errors.js";
 export function formatSuccess<T>(
   command: string,
   data: T,
-  durationMs: number
+  durationMs: number,
+  extraMeta?: Record<string, JsonValue>
 ): CommandSuccess<T> {
   return {
     ok: true,
     command,
     data,
-    meta: { duration_ms: durationMs }
+    meta: {
+      ...extraMeta,
+      duration_ms: durationMs
+    }
   };
 }
 

@@ -185,7 +185,7 @@ export function registerEmbeddingCommands(
 
   embedding
     .command("search")
-    .description("Semantic-only vector search (for hybrid retrieval, prefer workflow search)")
+    .description("Semantic-only nearest-neighbor search without similarity scores (candidates only; prefer workflow search)")
     .requiredOption("--query <text>", "semantic search query")
     .option("--notebook <id>", "restrict search to one notebook id")
     .option("--types <csv>", "block types, e.g. document,heading")
