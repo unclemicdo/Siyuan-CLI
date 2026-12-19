@@ -13,7 +13,7 @@ function markdownFiles(path: string): string[] {
     return statSync(entry).isDirectory() ? markdownFiles(entry) : entry.endsWith(".md") ? [entry] : [];
   });
 }
-const docs = [resolve(root, "CONTRIBUTING.md"), ...readmes.map((name) => resolve(root, name)), ...markdownFiles(resolve(root, "skills/siyuan-cli"))];
+const docs = [resolve(root, "CONTRIBUTING.md"), resolve(root, "AGENTS.md"), ...readmes.map((name) => resolve(root, name)), ...markdownFiles(resolve(root, "skills/siyuan-cli"))];
 
 describe("bootstrap and documentation contracts", () => {
   it("exposes the factory, executable, build layout, and bundled skill", () => {

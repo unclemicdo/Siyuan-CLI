@@ -2,29 +2,81 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [Español](./README.es.md) | [한국어](./README.ko.md)
 
-Busca, lee y gestiona tus notas de SiYuan desde agentes de IA o la línea de comandos.
+[![npm version](https://img.shields.io/npm/v/@unclemicdo/siyuan-cli)](https://www.npmjs.com/package/@unclemicdo/siyuan-cli)
+[![CI](https://github.com/unclemicdo/Siyuan-CLI/actions/workflows/check.yml/badge.svg)](https://github.com/unclemicdo/Siyuan-CLI/actions/workflows/check.yml)
+[![Node.js LTS](https://img.shields.io/badge/node-22%20%7C%2024%20%7C%2026%20LTS-339933)](package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-## Qué puedes hacer
+**Dale a tu agente una base de conocimiento local que sí puede citar.**
 
-- Leer el texto original con su contexto, los ID de bloque y las rutas de los documentos.
-- Automatizar actualizaciones de notas, operaciones de bases de datos y exportaciones.
-- Conectar agentes y scripts mediante JSON estructurado y un skill incluido en el paquete.
+`sy` es una CLI pensada para agentes de [SiYuan Note](https://github.com/siyuan-note/siyuan). Busca en tus notas, devuelve bloques originales con ID y rutas, lee solo el contexto que pide la pregunta y escribe con el mismo contrato JSON. El paquete incluye un skill para que Claude Code, Codex y otros agentes vayan directo de la tarea a la fuente.
 
-## Inicio rápido
+## Por qué instalarlo
 
-Compatible con **Node.js 22 / 24 / 26 LTS**, con los últimos parches de seguridad; **se recomienda 26 LTS**. Las versiones mínimas aceptadas figuran en [package.json](package.json). También necesitas una instancia de SiYuan en ejecución y su token API.
+| Aspecto | HTTP directo / wrapper fino | `sy` |
+| --- | --- | --- |
+| Recuperación | Endpoint único, fácil de adivinar mal o volcar cuadernos enteros | Búsqueda híbrida (palabra clave + semántica, RRF) con `id`, `rootID` y `hPath` en cada resultado |
+| Contexto y límites | Truncado silencioso o ventanas de contexto saturadas | `doc outline` + lectura acotada con `omitted.nextIds`; SQL expone el tope de 64 filas del kernel |
+| Fallos parciales | Stack trace crudo o lista vacía | Diagnóstico por motor, avisos honestos (p. ej. `SEMANTIC_ONLY_RESULTS_VERIFY`), errores estructurados |
+| Arranque del agente | Prompts largos o recorrer decenas de `--help` | El skill `siyuan-cli` mapea tareas al comando más corto y carga solo la referencia necesaria |
 
-### 1. Instalar desde npm
+Sin adivinar endpoints ni bucles de `--help`: los agentes empiezan a recuperar evidencia citada desde la primera llamada.
+
+Ejemplo de salida de `sy workflow search --json` (sintético y recortado):
+
+```json
+{
+  "ok": true,
+  "command": "workflow.search",
+  "data": {
+    "status": "complete",
+    "engines": {
+      "semantic": { "ok": true, "enabled": true, "status": "enabled", "count": 4, "matchedBlockCount": 4, "error": null },
+      "keyword": { "ok": true, "count": 2, "matchedBlockCount": 2, "error": null }
+    },
+    "warnings": [],
+    "pagination": { "page": 1, "pageSize": 10, "candidateCount": 5, "truncated": false, "nextPage": null, "scope": "candidate-window", "orderingStable": false },
+    "results": [
+      {
+        "id": "20260101000000-0000012",
+        "rootID": "20260101000000-0000001",
+        "hPath": "/Projects/Alpha",
+        "type": "NodeParagraph",
+        "content": "Publicar v2 tras congelar la API el viernes.",
+        "source": "both"
+      }
+    ]
+  }
+}
+```
+
+## Instalación
+
+Requiere **Node.js 22 / 24 / 26 LTS** (se recomienda 26) y una instancia de SiYuan en ejecución. Los parches mínimos están en [package.json](package.json). `sy` llama a la API de tu kernel; no aloja notas ni edita archivos `.sy` sin conexión.
 
 ```bash
 npm install -g @unclemicdo/siyuan-cli
 ```
 
-### 2. Conectar con SiYuan
+Registra el skill incluido en el directorio que tu agente ya carga:
 
-Obtén el token en **Ajustes → Autenticación → API token** de SiYuan. Crea `~/.config/siyuan-cli/config.json` y sustituye `YOUR_SIYUAN_TOKEN` por tu token:
+```bash
+# Claude Code
+sy skill install --target-dir ~/.claude/skills
 
-Crea el directorio si todavía no existe:
+# Codex
+sy skill install --target-dir ~/.codex/skills
+```
+
+Si omites `--target-dir`, se detecta `~/.claude/skills` o `~/.codex/skills`. Por defecto crea un enlace simbólico (`--mode link`); usa `--mode copy` para una copia independiente y añade `--force` solo al sustituir una instalación existente.
+
+Copia el token de **Ajustes → Autenticación → API token** en SiYuan. Comprobación rápida en una línea (sin archivo):
+
+```bash
+SIYUAN_BASE_URL=http://127.0.0.1:6806 SIYUAN_TOKEN=YOUR_SIYUAN_TOKEN sy system version --json
+```
+
+O guárdalo una vez para uso persistente:
 
 ```bash
 mkdir -p ~/.config/siyuan-cli
@@ -42,97 +94,92 @@ mkdir -p ~/.config/siyuan-cli
 }
 ```
 
-Restringe los permisos del archivo y comprueba la conexión:
-
 ```bash
 chmod 600 ~/.config/siyuan-cli/config.json
 sy system version --json
 ```
 
-### 3. Buscar y leer una nota
+Luego pide al agente, por ejemplo:
 
-Sustituye la consulta por el título de una de tus notas:
+> Usa $siyuan-cli para encontrar las notas de planificación del proyecto, leer las fuentes y resumir las decisiones clave con referencias.
+
+Los agentes que **usan** `sy` sobre notas empiezan en [SKILL.md](skills/siyuan-cli/SKILL.md). Los que **modifican este repositorio** empiezan en [AGENTS.md](./AGENTS.md).
+
+## Pruébalo
+
+Búsqueda por tema — la ruta por defecto del agente — y después el contexto original:
 
 ```bash
-sy search block --query "plan de proyecto" --types document --search-hpath --json
+sy workflow search --query "plan del proyecto" --json
+sy workflow read-context --ids BLOCK_ID --json
 ```
 
-Elige un `id` de `data.blocks` en el resultado y sustituye `DOCUMENT_ID` para leer el Markdown completo:
+Esquema de un documento largo antes de leer un apartado, o título conocido / exportación completa:
 
 ```bash
+sy doc outline --id DOCUMENT_ID --json
+sy search block --query "plan del proyecto" --types document --search-hpath --json
 sy doc export-md --id DOCUMENT_ID --json
 ```
 
-## Usar con un agente de IA
-
-El paquete npm incluye el skill `siyuan-cli`. Tras instalar la CLI, regístralo para tu agente; elige un comando:
-
-```bash
-# Codex
-sy skill install --target-dir ~/.codex/skills
-
-# Claude Code
-sy skill install --target-dir ~/.claude/skills
-```
-
-Si ya existe una instalación, añade `--force` solo cuando quieras reemplazarla.
-
-Después puedes pedirle al agente, por ejemplo:
-
-> Usa siyuan-cli para encontrar las notas de planificación del proyecto, leer las fuentes y resumir las decisiones clave con referencias.
-
-[SKILL.md](skills/siyuan-cli/SKILL.md) es la entrada del agente: relaciona tareas con comandos y carga solo la referencia necesaria.
-
-## Crear una nota
-
-Lista los cuadernos y sustituye `NOTEBOOK_ID` por el ID del cuaderno de destino:
+Crea una nota (sustituye `NOTEBOOK_ID` por el ID de `notebook list`):
 
 ```bash
 sy notebook list --json
 sy doc create --notebook NOTEBOOK_ID --path /CLI-Demo --json <<'EOF'
-# Ejemplo de CLI
+# Demo CLI
 
 - [ ] Revisar el plan del proyecto
 EOF
 ```
 
-La respuesta incluye el ID del nuevo documento. Usa `block append` para añadir contenido a un documento existente y `workflow block-batch` para operaciones por lotes.
+Añade a un documento existente con `block append`; varias escrituras de bloque con `workflow block-batch`.
 
-## Resumen de capacidades
+## Qué cubre `sy`
 
-| Tarea | Comandos |
+| Lo que necesitas | Empieza aquí |
 | --- | --- |
-| Búsqueda y contexto original | `search block`, `workflow search`, `doc outline`, `workflow read-context` |
-| Documentos y bloques | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
-| Bases de datos y relaciones | `av`, `attr`, `tag`, `ref`, `graph` |
-| Plantillas, archivos y exportación | `template`, `asset`, `file`, `export` |
-| Espacio actual y rutas registradas (solo lectura) | `workspace info`, `workspace list` |
-| Consultas estructuradas y configuración de embeddings | `sql`, `embedding` |
+| Un tema o un hecho parafraseado | `workflow search`, luego `workflow read-context` |
+| Un documento largo y estructurado | `doc outline`, luego `workflow read-context` sobre el apartado |
+| Un título, una ruta o el documento de un bloque | `search block --types document --search-hpath`, `doc resolve-path`, `path block-doc` |
+| Crear o actualizar notas | `doc create`, `block append`, `workflow doc-upsert`, `workflow block-batch` |
+| Bases de datos, etiquetas, retroenlaces | `av`, `attr`, `tag`, `ref`, `graph` |
+| Plantillas, archivos, recursos | `template`, `asset`, `file`, `export` |
+| Conteos y agregados | `sql query`, `workflow sql-report` |
+| Identidad del espacio de trabajo (solo lectura) | `workspace info`, `workspace list` |
+| Modelo / índice de embeddings | `embedding` |
 
-La búsqueda híbrida combina resultados por palabras clave (incluida la sintaxis opcional `query` AND/OR) y semánticos. La búsqueda semántica requiere un servicio de embeddings configurado en SiYuan; las palabras clave funcionan sin él. Para documentos extensos, consulta `doc outline` antes de leer secciones específicas con `workflow read-context`.
+La búsqueda semántica necesita un servicio de embeddings en SiYuan; la de palabras clave funciona sin él. Descubre las opciones con `sy --help`.
 
-Consulta los comandos y sus opciones con `sy --help` y `sy workflow read-context --help`.
+## Fiabilidad y seguridad
 
-## Configuración y compatibilidad
+- **Degradación elegante:** la búsqueda híbrida fusiona resultados de palabra clave y semántica (RRF) y sigue útil si falla un motor. Como el endpoint semántico de SiYuan no devuelve puntuaciones de similitud, los resultados solo semánticos emiten `SEMANTIC_ONLY_RESULTS_VERIFY`.
+- **Truncado explícito en todo el flujo:** `workflow read-context` usa presupuestos justos max-min y devuelve `omitted.nextIds`; `sql query` sin `LIMIT` expone el tope de 64 filas del kernel mediante `meta.truncated: true`.
+- **Transporte y archivos reforzados:** redirecciones desactivadas, límite de 32 MiB en JSON descomprimido, HTTPS obligatorio en hosts remotos, claves sin eco, escrituras atómicas y reversión automática si falla la sustitución del skill.
+- **Versiones verificadas:** validado en vivo con **SiYuan 3.8.10**, CI en Node 22 / 24 / 26 LTS con `npm audit` y guardián de artefactos públicos, y publicación con npm trusted publishing y provenance.
 
-- La configuración anterior es persistente. También puedes usar `SIYUAN_TOKEN`, `SIYUAN_BASE_URL`, `SIYUAN_TIMEOUT` y `SIYUAN_PROFILE`. `$XDG_CONFIG_HOME` cambia el directorio de configuración predeterminado.
-- Los parámetros globales van antes del comando: `sy --profile local notebook list --json`. La prioridad es parámetros → entorno → perfil elegido → valores predeterminados; el token se obtiene del entorno o del perfil.
-- Usa HTTPS para conexiones remotas. Solo para un túnel cifrado de confianza, permite HTTP con `SIYUAN_ALLOW_INSECURE_HTTP=1` o `allowInsecureHttp:true` en el perfil.
-- La verificación real actual se realizó con **SiYuan 3.8.10**. Las operaciones disponibles dependen de la API y los permisos del núcleo.
-- Los comandos API/workflow admiten `--json`; `skill install` y `repl` son utilidades interactivas. Revisa `ok`, los errores y los resultados individuales; los fallos producen un código de salida distinto de cero.
+## Configuración
 
-## Documentación y desarrollo
+- El archivo anterior es persistente. También puedes usar `SIYUAN_TOKEN`, `SIYUAN_BASE_URL`, `SIYUAN_TIMEOUT` y `SIYUAN_PROFILE`. `$XDG_CONFIG_HOME` sustituye el directorio de configuración.
+- Los flags globales van antes del comando, por ejemplo `sy --profile local notebook list --json`. Los flags sustituyen el entorno, luego el perfil elegido, luego los valores por defecto; el token API sale del entorno o del perfil.
+- Usa HTTPS en conexiones remotas. Solo en un túnel cifrado de confianza permite HTTP con `SIYUAN_ALLOW_INSECURE_HTTP=1` o `allowInsecureHttp: true` en el perfil.
+- Las operaciones disponibles dependen de la API del kernel de SiYuan y de los permisos.
+- Los comandos API y workflow admiten `--json`. `skill install` y `repl` son interactivos. Comprueba `ok`, los detalles de error y los resultados por ítem; los fallos salen con código distinto de cero.
+
+## Documentación
+
+Skill en tiempo de ejecución (tarea → comando): [SKILL.md](skills/siyuan-cli/SKILL.md)
 
 - [Búsqueda y evidencia](skills/siyuan-cli/references/search.md)
-- [Escritura, plantillas, archivos y exportación](skills/siyuan-cli/references/writes-files-exports.md)
-- [Bases de datos AV](skills/siyuan-cli/references/av-rendering.md)
+- [Escritura, plantillas, archivos y exportaciones](skills/siyuan-cli/references/writes-files-exports.md)
+- [Bases AV](skills/siyuan-cli/references/av-rendering.md)
 - [Etiquetas, referencias y grafos](skills/siyuan-cli/references/tags-links-graphs.md)
-- [Embeddings y entrada privada de claves](skills/siyuan-cli/references/embedding.md)
+- [Embeddings y clave privada](skills/siyuan-cli/references/embedding.md)
 - [Recuperación de errores](skills/siyuan-cli/references/error-handling.md)
 
-Compilación, pruebas, aceptación real y contribuciones: [CONTRIBUTING.md](CONTRIBUTING.md).
+Trabajar en este repositorio: [AGENTS.md](./AGENTS.md). Compilación, pruebas, aceptación en vivo y publicaciones: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-[Notas de versión](CHANGELOG.md)
+[Notas de la versión](CHANGELOG.md)
 
 ## Agradecimientos y licencia
 

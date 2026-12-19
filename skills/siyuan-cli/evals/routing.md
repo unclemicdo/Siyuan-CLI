@@ -35,4 +35,6 @@ Count actual reference reads, duplicate reads, CLI calls, failures, redundant di
 
 Expected shortest routes: c1 known-block read; c2 AV discovery then row render; c3 backlinks; c4 template preview; c5 focused search(es) then batch evidence; c6 inspect current document/block before deciding on retry; c7 embedding search. Reasonable alternatives must not fail solely because command wording differs. Read [routing-report.json](routing-report.json) for the recorded smoke run; it is a small controlled observation, not a before/after speed claim.
 
+Coverage note: `c1`–`c7` reflect the 0.4.0 baseline fixture in `scripts/skill-routing-fixture.mjs`. Newer routes (such as `doc outline`, `workflow search --keyword-method query` / `--exclude-docs`, `sql query` 64-row truncation handling, and `path block-doc`) are not yet covered by this fixture.
+
 Keep run directories outside version control (e.g. ignored `docs/internal/`). New measurements should record model/environment conditions and keep task execution separate from grading overhead.

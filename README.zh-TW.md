@@ -2,29 +2,81 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [Español](./README.es.md) | [한국어](./README.ko.md)
 
-讓 AI Agent 或命令列直接檢索、閱讀和維護你的思源筆記。
+[![npm version](https://img.shields.io/npm/v/@unclemicdo/siyuan-cli)](https://www.npmjs.com/package/@unclemicdo/siyuan-cli)
+[![CI](https://github.com/unclemicdo/Siyuan-CLI/actions/workflows/check.yml/badge.svg)](https://github.com/unclemicdo/Siyuan-CLI/actions/workflows/check.yml)
+[![Node.js LTS](https://img.shields.io/badge/node-22%20%7C%2024%20%7C%2026%20LTS-339933)](package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-## 能幫你做什麼
+**給 Agent 一套能檢索、引用、回寫思源筆記的本地知識庫。**
 
-- 讀取原文與相鄰上下文，保留區塊 ID 和文件路徑，方便核對來源。
-- 把重複的筆記更新、資料庫操作和匯出變成可重用的命令。
-- 透過結構化 JSON 和內建 Agent Skill，接入腳本及 AI 工作流程。
+`sy` 是面向 Agent 的 [思源筆記](https://github.com/siyuan-note/siyuan) 命令列。它按區塊檢索原文並帶上 ID 與路徑，只讀取問題需要的上下文，再用同一套 JSON 契約寫回。安裝包內含 Skill，Claude Code、Codex 等 Agent 能直接從任務走到原文出處。
 
-## 快速開始
+## 為什麼要裝
 
-支援 **Node.js 22／24／26 LTS**，請使用各主線的最新安全修補，**建議使用 26 LTS**。最低可接受修補版本見 [package.json](package.json)。另需執行中的思源實例及其 API token。
+| 關注點 | 直接呼叫 HTTP / 薄封裝 | `sy` |
+| --- | --- | --- |
+| 檢索取證 | 單一介面，容易猜錯參數或整本塞進上下文 | 混合搜尋（關鍵字 + 語意，RRF 融合），每筆命中都帶 `id`、`rootID`、`hPath` |
+| 上下文與上限 | 靜默截斷，或直接撐爆上下文視窗 | `doc outline` + 章節/相鄰區塊按預算讀取，帶 `omitted.nextIds`；SQL 顯式揭露核心 64 列上限 |
+| 局部失敗 | 拋出堆疊或只給空陣列 | 引擎診斷、誠實警告（如 `SEMANTIC_ONLY_RESULTS_VERIFY`）、結構化錯誤 |
+| Agent 上手 | 靠提示詞硬塞，或先翻二十條 `--help` | 內建 `siyuan-cli` Skill 將任務對應到最短命令，一次只載入一份參考文件 |
 
-### 1. 從 npm 安裝
+不猜介面、不反覆翻 `--help`——Agent 第一次呼叫就能直接取證並標註出處。
+
+`sy workflow search --json` 輸出範例（合成資料，已精簡）：
+
+```json
+{
+  "ok": true,
+  "command": "workflow.search",
+  "data": {
+    "status": "complete",
+    "engines": {
+      "semantic": { "ok": true, "enabled": true, "status": "enabled", "count": 4, "matchedBlockCount": 4, "error": null },
+      "keyword": { "ok": true, "count": 2, "matchedBlockCount": 2, "error": null }
+    },
+    "warnings": [],
+    "pagination": { "page": 1, "pageSize": 10, "candidateCount": 5, "truncated": false, "nextPage": null, "scope": "candidate-window", "orderingStable": false },
+    "results": [
+      {
+        "id": "20260101000000-0000012",
+        "rootID": "20260101000000-0000001",
+        "hPath": "/Projects/Alpha",
+        "type": "NodeParagraph",
+        "content": "週五 API 凍結後發佈 v2。",
+        "source": "both"
+      }
+    ]
+  }
+}
+```
+
+## 安裝
+
+需要 **Node.js 22／24／26 LTS**（建議 26）以及正在執行的思源實例。最低修補版本見 [package.json](package.json)。`sy` 直連你的核心 API，不託管筆記，也不直接離線讀寫 `.sy` 檔案。
 
 ```bash
 npm install -g @unclemicdo/siyuan-cli
 ```
 
-### 2. 連線至思源
+把內建 Skill 裝進 Agent 會讀取的目錄：
 
-在思源的**設定 → 鑑權 → API token** 中取得權杖。建立 `~/.config/siyuan-cli/config.json`，將 `YOUR_SIYUAN_TOKEN` 替換為你的權杖：
+```bash
+# Claude Code
+sy skill install --target-dir ~/.claude/skills
 
-目錄不存在時先建立：
+# Codex
+sy skill install --target-dir ~/.codex/skills
+```
+
+省略 `--target-dir` 會自動偵測 `~/.claude/skills` 或 `~/.codex/skills`。預設以符號連結安裝（`--mode link`）；需要獨立副本時加 `--mode copy`，僅在確認取代既有安裝時加 `--force`。
+
+從思源 **設定 → 鑑權 → API token** 複製權杖。單行快速驗證（無須設定檔）：
+
+```bash
+SIYUAN_BASE_URL=http://127.0.0.1:6806 SIYUAN_TOKEN=YOUR_SIYUAN_TOKEN sy system version --json
+```
+
+或者儲存一次長期使用：
 
 ```bash
 mkdir -p ~/.config/siyuan-cli
@@ -42,50 +94,35 @@ mkdir -p ~/.config/siyuan-cli
 }
 ```
 
-限制設定檔權限，再檢查連線：
-
 ```bash
 chmod 600 ~/.config/siyuan-cli/config.json
 sy system version --json
 ```
 
-### 3. 尋找並閱讀筆記
+接著可以這樣向 Agent 提問：
 
-將查詢內容換成你自己的筆記標題：
+> 請使用 $siyuan-cli 尋找專案計畫相關筆記，閱讀原文後整理關鍵決定，並標示來源。
+
+**使用** `sy` 操作筆記的 Agent 從 [SKILL.md](skills/siyuan-cli/SKILL.md) 進入。**改這個倉庫**的 Agent 從 [AGENTS.md](./AGENTS.md) 進入。
+
+## 先試一下
+
+主題搜尋（Agent 預設路徑），再讀原文上下文：
 
 ```bash
-sy search block --query "專案計畫" --types document --search-hpath --json
+sy workflow search --query "專案計畫" --json
+sy workflow read-context --ids BLOCK_ID --json
 ```
 
-從結果的 `data.blocks` 中選取一個 `id`，替換下方的 `DOCUMENT_ID`，讀取完整 Markdown：
+長文先看大綱再按節讀取，或依已知標題尋找／匯出整篇文件：
 
 ```bash
+sy doc outline --id DOCUMENT_ID --json
+sy search block --query "專案計畫" --types document --search-hpath --json
 sy doc export-md --id DOCUMENT_ID --json
 ```
 
-## 讓 Agent 使用
-
-npm 套件已內建 `siyuan-cli` Skill。安裝上述 CLI 後，依使用的 Agent 選擇一條命令進行註冊：
-
-```bash
-# Codex
-sy skill install --target-dir ~/.codex/skills
-
-# Claude Code
-sy skill install --target-dir ~/.claude/skills
-```
-
-已有安裝時，僅在確認要取代後加入 `--force`。
-
-接著可以這樣向 Agent 提問：
-
-> 請使用 siyuan-cli 尋找專案計畫相關筆記，閱讀原文後整理關鍵決定，並標示來源。
-
-[SKILL.md](skills/siyuan-cli/SKILL.md) 是 Agent 的統一入口：依任務選命令，只載入相關參考文件。
-
-## 建立筆記
-
-先列出筆記本，再用目標筆記本傳回的 ID 替換 `NOTEBOOK_ID`：
+建立筆記（用 `notebook list` 傳回的 ID 替換 `NOTEBOOK_ID`）：
 
 ```bash
 sy notebook list --json
@@ -96,32 +133,42 @@ sy doc create --notebook NOTEBOOK_ID --path /CLI-Demo --json <<'EOF'
 EOF
 ```
 
-結果包含新文件 ID。向既有文件追加內容使用 `block append`；批次處理區塊使用 `workflow block-batch`。
+向既有文件追加使用 `block append`；批次改區塊使用 `workflow block-batch`。
 
-## 能力概覽
+## `sy` 能做什麼
 
-| 任務 | 命令入口 |
+| 你要做的事 | 從這裡開始 |
 | --- | --- |
-| 檢索與原文上下文 | `search block`, `workflow search`, `doc outline`, `workflow read-context` |
-| 文件與區塊操作 | `doc`, `block`, `workflow doc-upsert`, `workflow block-batch` |
-| 資料庫與關聯資訊 | `av`, `attr`, `tag`, `ref`, `graph` |
-| 範本、檔案與匯出 | `template`, `asset`, `file`, `export` |
-| 目前工作區與已登記路徑（唯讀） | `workspace info`, `workspace list` |
-| 結構化查詢與嵌入設定 | `sql`, `embedding` |
+| 查一個主題或轉述過的事實 | `workflow search`，然後 `workflow read-context` |
+| 讀一篇長的結構化文件 | `doc outline`，再對目標章節 `workflow read-context` |
+| 已知標題、路徑，或由區塊 ID 反查所屬文件 | `search block --types document --search-hpath`，`doc resolve-path`，`path block-doc` |
+| 建立或更新筆記 | `doc create`，`block append`，`workflow doc-upsert`，`workflow block-batch` |
+| 資料庫、標籤、反向連結 | `av`，`attr`，`tag`，`ref`，`graph` |
+| 範本、檔案、資源 | `template`，`asset`，`file`，`export` |
+| 計數與聚合 | `sql query`，`workflow sql-report` |
+| 目前工作區（唯讀） | `workspace info`，`workspace list` |
+| 嵌入模型 / 索引 | `embedding` |
 
-混合搜尋融合關鍵字（支援可選 `query` 的 AND/OR 語法）與語義結果。語義搜尋需要在思源中設定嵌入服務；未設定時仍可使用關鍵字搜尋。面對較長的結構化文件，可先以 `doc outline` 查看大綱再用 `workflow read-context` 批次讀取目標章節原文。
+語意搜尋需要在思源中設定嵌入服務；未設定時仍可使用關鍵字搜尋。以 `sy --help` 查看命令與參數。
 
-以 `sy --help` 和 `sy workflow read-context --help` 查看命令與參數。
+## 可靠性與安全
 
-## 設定與相容性
+- **單引擎降級仍可用：** 混合搜尋以 RRF 融合關鍵字與語意結果，任一引擎失敗仍回傳可用結果。由於思源語意介面不回傳相似度分，純語意命中會發出 `SEMANTIC_ONLY_RESULTS_VERIFY` 警告。
+- **全鏈路顯式截斷：** `workflow read-context` 採用 max-min 公平預算分配並回傳 `omitted.nextIds`；不帶 `LIMIT` 的 `sql query` 會透過 `meta.truncated: true` 揭露核心的 64 列預設上限。
+- **傳輸與檔案加固：** 停用重新導向、32 MiB 解壓回應上限、遠端連線強制 HTTPS、金鑰永不回顯、託管檔案原子寫入，Skill 取代失敗自動回滾。
+- **發佈經真實驗證：** 基於真實 **SiYuan 3.8.10** 驗收；CI 於 Node 22／24／26 LTS 矩陣執行測試、`npm audit` 與公開產物守衛；使用 npm trusted publishing（含 provenance）發佈。
 
-- 上述設定檔可長期使用，也支援 `SIYUAN_TOKEN`、`SIYUAN_BASE_URL`、`SIYUAN_TIMEOUT` 和 `SIYUAN_PROFILE` 環境變數。設定 `$XDG_CONFIG_HOME` 時，設定目錄跟隨該變數。
+## 設定
+
+- 上述設定檔可長期使用，也支援 `SIYUAN_TOKEN`、`SIYUAN_BASE_URL`、`SIYUAN_TIMEOUT` 和 `SIYUAN_PROFILE`。設定 `$XDG_CONFIG_HOME` 時，設定目錄跟隨該變數。
 - 全域參數放在子命令前，例如 `sy --profile local notebook list --json`。優先順序為命令列參數 → 環境變數 → 所選 profile → 預設值；API token 從環境或 profile 讀取。
-- 遠端連線使用 HTTPS。僅在受信任的加密通道中，透過 `SIYUAN_ALLOW_INSECURE_HTTP=1` 或 profile 的 `allowInsecureHttp:true` 明確允許 HTTP。
-- 目前真實驗收使用 **SiYuan 3.8.10**；具體操作取決於目標核心的 API 與權限。
-- API/workflow 命令支援 `--json`；`skill install` 和 `repl` 面向互動。檢查 `ok`、錯誤詳情與逐項結果；失敗時結束碼非零。
+- 遠端連線使用 HTTPS。僅在受信任的加密通道中，透過 `SIYUAN_ALLOW_INSECURE_HTTP=1` 或 profile 的 `allowInsecureHttp: true` 明確允許 HTTP。
+- 具體操作取決於目標思源核心的 API 與權限。
+- API / workflow 命令支援 `--json`；`skill install` 和 `repl` 面向互動。檢查 `ok`、錯誤詳情與逐項結果；失敗時結束碼非零。
 
-## 文件與開發
+## 文件
+
+執行時 Skill（任務 → 命令）：[SKILL.md](skills/siyuan-cli/SKILL.md)
 
 - [檢索與原文取證](skills/siyuan-cli/references/search.md)
 - [寫入、範本、檔案與匯出](skills/siyuan-cli/references/writes-files-exports.md)
@@ -130,7 +177,7 @@ EOF
 - [嵌入設定與安全金鑰輸入](skills/siyuan-cli/references/embedding.md)
 - [錯誤復原](skills/siyuan-cli/references/error-handling.md)
 
-建置、測試、真實驗收與貢獻說明：[CONTRIBUTING.md](CONTRIBUTING.md)。
+在本倉庫裡改程式：[AGENTS.md](./AGENTS.md)。建置、測試、真實驗收與發佈：[CONTRIBUTING.md](CONTRIBUTING.md)。
 
 [版本變更](CHANGELOG.md)
 

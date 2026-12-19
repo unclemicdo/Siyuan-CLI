@@ -1,6 +1,6 @@
 ---
 name: siyuan-cli
-description: "Operate SiYuan Note via the local sy CLI: search/read notes, edit docs/blocks, Attribute Views, tags, templates, assets, and exports."
+description: "Operate SiYuan Note via the local sy CLI: hybrid/semantic search, doc outlines, SQL counts/aggregates, workspace identity, edit docs/blocks, Attribute Views, tags, backlinks/graphs, templates, assets, and exports."
 ---
 
 # Siyuan CLI
@@ -8,7 +8,7 @@ description: "Operate SiYuan Note via the local sy CLI: search/read notes, edit 
 ## Execute with minimal discovery
 
 - Prefer installed `sy` and append `--json` to API/workflow commands. Use `--help` on the specific command only when its flags are uncertain. `skill install` and `repl` are human-oriented utilities.
-- Without installed `sy`, use `npm run dev -- ...` from this repository root. Outside the repository, locate/change to the checkout before using that fallback.
+- Without installed `sy`, use `npm run dev -- ...` from this repository root. Outside the repository, locate/change to the checkout before using that fallback; if `sy` is not installed anywhere, guide the user to install `@unclemicdo/siyuan-cli` rather than inventing raw HTTP calls.
 - Run `sy system version --json` only when connectivity is uncertain. If workspace identity also matters, use `sy workspace info --json` instead; it includes the kernel version. In a healthy, identified session, execute the requested command directly.
 - A development skill symlink follows source changes immediately; a linked `sy` runs `dist`. After source changes use `npm run verify` to test and rebuild.
 
@@ -19,11 +19,11 @@ description: "Operate SiYuan Note via the local sy CLI: search/read notes, edit 
 | Identify the current workspace / list registered paths | `workspace info` / `workspace list` | Read-only; paths belong to the kernel host, and `closed:false` does not identify the current workspace |
 | List notebooks / resolve a notebook name to id | `notebook list` | Use `notebook list` (not `notebook ls`); there is no `doc list` — list docs via `search block --notebook <id> --types document` or `sql query` |
 | Read a known block / full document | `block get --id` / `doc export-md --id` | For long structured docs, check `doc outline --id` first then `workflow read-context` |
-| Resolve a known note path / map a block id to doc id | `doc resolve-path --path`; `path block-doc --id` | `doc resolve-path` takes note paths only (not `--id`); hits already carry `rootID`. See [Writes and files](references/writes-files-exports.md) |
+| Resolve a known note path / map a block id to doc id | `doc resolve-path --path`; `path block-doc --id` | `doc resolve-path` takes note paths only (not `--id`; see [Writes and files](references/writes-files-exports.md)). Hits already carry `rootID`; see [Search](references/search.md#explicit-matching-and-sql) for `path block-doc` |
 | Find a known title | `search block --query --types document --search-hpath` | [Search](references/search.md) |
-| Find a topic or paraphrased fact | `workflow search --query` | [Search](references/search.md) |
+| Find a topic or paraphrased fact | `workflow search --query --group-by doc` | [Search](references/search.md) |
 | Read evidence for several hits | `workflow read-context --ids <csv>` | [Search](references/search.md) for scope, budgets, continuation |
-| Compare or synthesize notes | Focused searches → batch context → assess evidence gaps | [Search](references/search.md) |
+| Compare or synthesize notes | Focused `--group-by doc` searches → batch context; if `facets.byNotebook` shows other notebooks in the candidate window but not the page, follow up with `--notebook <box>` | [Search](references/search.md) |
 | Count, filter, or aggregate structured data | `sql query --stmt`; `workflow sql-report` adds row count | Without explicit `LIMIT`, kernel caps at 64 rows (`meta.truncated:true`). See [Search](references/search.md) for `blocks` SQL schema |
 | Create a full Markdown document / append to a known parent | `doc create` / `block append`, with stdin | [Writes and files](references/writes-files-exports.md) |
 | Ensure a path exists, optionally append | `workflow doc-upsert` | [Writes and files](references/writes-files-exports.md); appends are not idempotent |

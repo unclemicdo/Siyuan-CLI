@@ -7,6 +7,7 @@ import {
   DEFAULT_CHILDREN_PER_DOC,
   FUSION_FETCH_MIN,
   GROUP_BY_DOC_FETCH_MIN,
+  isConflictCopyBlock,
   searchWorkflow
 } from "../../src/workflows/search.js";
 afterEach(() => {
@@ -760,5 +761,116 @@ describe("workflow search", () => {
     expect(payload.data.results[0].children).toHaveLength(3);
     expect(payload.data.results[0].childrenTotal).toBe(12);
     expect(payload.data.results[0].omittedChildrenCount).toBe(9);
+  });
+
+  it("summarizes candidate-window notebook facets without changing fused result order", async () => {
+    const semantic = [
+      { ...block("a1", "box-a"), rootID: "doc-a1" },
+      { ...block("b1", "box-b"), rootID: "doc-b1" },
+      { ...block("c1", "box-c"), rootID: "doc-c1" }
+    ];
+    const keyword = [
+      { ...block("a1", "box-a"), rootID: "doc-a1" },
+      { ...block("a2", "box-a"), rootID: "doc-a2" },
+      { ...block("a3", "box-a"), rootID: "doc-a3" }
+    ];
+    const api = workflowApiOver({
+      semanticSearchBlock: async () => ({ blocks: semantic, matchedBlockCount: 3 }),
+      fullTextSearchBlock: async () => ({ blocks: keyword, matchedBlockCount: 3 })
+    }) as WorkflowApi;
+    const result = await searchWorkflow(api, { query: "x", pageSize: 2, groupByDoc: true });
+    expect(result.results.map((item) => item.rootID)).toEqual(["doc-a1", "doc-b1"]);
+    expect(result.facets).toMatchObject({
+      scope: "candidate-window",
+      byNotebook: [
+        { box: "box-a", candidateDocs: 3, returnedDocs: 1 },
+        { box: "box-b", candidateDocs: 1, returnedDocs: 1 },
+        { box: "box-c", candidateDocs: 1, returnedDocs: 0 }
+      ]
+    });
+    expect(result.facets.otherNotebooks).toBeUndefined();
+
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      ...block(`n${i}`, `box-${String(i).padStart(2, "0")}`),
+      rootID: `doc-${i}`
+    }));
+    const capped = await searchWorkflow(
+      workflowApiOver({
+        semanticSearchBlock: async () => ({ blocks: many, matchedBlockCount: 11 }),
+        fullTextSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 })
+      }) as WorkflowApi,
+      { query: "x", pageSize: 10, groupByDoc: true }
+    );
+    expect(capped.results.map((item) => item.id)).toEqual(many.slice(0, 10).map((item) => item.id));
+    expect(capped.facets.byNotebook).toHaveLength(10);
+    expect(capped.facets.otherNotebooks).toBe(1);
+  });
+
+  it("labels SiYuan conflict copies without hiding or reranking them", async () => {
+    const conflictPath = "/01拆分计划 (Conflicted 2026-10-24 11:41:23)";
+    const conflictDoc = {
+      ...block("c1"),
+      type: "NodeDocument",
+      hPath: "/",
+      fcontent: "01拆分计划 (Conflicted 2026-10-24 11:41:23)",
+      content: "<mark>01拆分计划 (Conflicted 2026-10-24 11:41:23)</mark>"
+    };
+    const conflictBlock = { ...block("c2"), hPath: conflictPath };
+    const feelings = {
+      ...block("ok1"),
+      type: "NodeDocument",
+      hPath: "/journal/",
+      fcontent: "Conflicted feelings",
+      content: "Conflicted feelings"
+    };
+    const quoted = {
+      ...block("ok2"),
+      type: "NodeParagraph",
+      hPath: "/notes/sync",
+      content: "See 01拆分计划 (Conflicted 2026-10-24 11:41:23) for the stale copy"
+    };
+    const result = await searchWorkflow(
+      workflowApiOver({
+        semanticSearchBlock: async () => ({
+          blocks: [conflictDoc, conflictBlock, feelings, quoted],
+          matchedBlockCount: 4
+        }),
+        fullTextSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 })
+      }) as WorkflowApi,
+      { query: "拆分计划", pageSize: 10 }
+    );
+    expect(result.results.map((item) => item.id)).toEqual(["c1", "c2", "ok1", "ok2"]);
+    expect(result.results[0]).toMatchObject({ id: "c1", conflictCopy: true });
+    expect(result.results[1]).toMatchObject({ id: "c2", conflictCopy: true });
+    expect(result.results[2].conflictCopy).toBeUndefined();
+    expect(result.results[3].conflictCopy).toBeUndefined();
+    expect(result.warnings).toContainEqual(expect.objectContaining({ code: "CONFLICT_COPIES_PRESENT" }));
+    expect(isConflictCopyBlock({
+      type: "NodeDocument",
+      hPath: "/09 技术工具/",
+      ial: '{: id="x" title="01拆分计划 (Conflicted 2026-10-24 11:41:23)"}',
+      content: ""
+    })).toBe(true);
+    expect(isConflictCopyBlock({
+      type: "NodeParagraph",
+      hPath: "/notes",
+      content: "Conflicted feelings about the merge"
+    })).toBe(false);
+  });
+
+  it("tightens multi-term and partial-index warning copy without dropping codes or suggestedQuery", async () => {
+    const result = await searchWorkflow(
+      workflowApiOver({
+        getEmbeddingStat: async () => statOver({ indexed: 90, ignoredByLen: 8, ignoredByConfig: 2 }),
+        semanticSearchBlock: async () => ({ blocks: [block("s1")], matchedBlockCount: 1 }),
+        fullTextSearchBlock: async () => ({ blocks: [], matchedBlockCount: 0 })
+      }) as WorkflowApi,
+      { query: "量子咖啡机 采购负责人", pageSize: 10 }
+    );
+    const byCode = Object.fromEntries(result.warnings.map((warning) => [warning.code, warning.message]));
+    expect(result.suggestedQuery).toBe("量子咖啡机 OR 采购负责人");
+    expect(byCode.MULTI_TERM_KEYWORD_ZERO).toContain("Only retry");
+    expect(byCode.MULTI_TERM_KEYWORD_ZERO).toContain("do not cover your question");
+    expect(byCode.SEMANTIC_INDEX_COVERAGE_PARTIAL).toContain("Keyword search still covers");
   });
 });

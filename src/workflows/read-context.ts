@@ -85,20 +85,29 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
     throw new SiyuanCliError("VALIDATION_INVALID_OPTION", "Continuation requires --mode block and one id; offset must be nonnegative");
   }
   const signal = AbortSignal.timeout(15_000);
-  const errors: { ids: string[]; code: string; message: string }[] = [];
+  type ContextErrorDetails = { phase: "breadcrumb" | "kramdown"; empty?: boolean; blockType?: string };
+  const errors: { ids: string[]; code: string; message: string; details?: ContextErrorDetails }[] = [];
   const warnings: { code: string; message: string }[] = [];
-  const recordError = (targetIds: string[], error: unknown) => {
+  const recordError = (targetIds: string[], error: unknown, details?: ContextErrorDetails) => {
+    const fromError = error instanceof SiyuanCliError && error.details && typeof error.details === "object" &&
+      !Array.isArray(error.details) ? error.details as ContextErrorDetails : undefined;
+    const resolved = details ?? fromError;
     errors.push({ ids: targetIds, code: error instanceof SiyuanCliError ? error.code : "INTERNAL_ERROR",
-      message: error instanceof Error ? error.message : "Unexpected error" });
+      message: error instanceof Error ? error.message : "Unexpected error",
+      ...(resolved ? { details: resolved } : {}) });
   };
   const breadcrumbs = await mapLimit(ids, async (id) => {
     try {
       const path = rows(await api.getBlockBreadcrumb(id, signal));
       if (!path.length || !path.some((r) => r.id === id) || !path.some(isDoc)) {
-        throw new SiyuanCliError("READ_CONTEXT_NOT_FOUND", "Block or document breadcrumb is unavailable");
+        throw new SiyuanCliError("READ_CONTEXT_NOT_FOUND", "Block or document breadcrumb is unavailable",
+          { phase: "breadcrumb" });
       }
       return { id, path };
-    } catch (error) { recordError([id], error); return null; }
+    } catch (error) {
+      recordError([id], error, { phase: "breadcrumb" });
+      return null;
+    }
   });
   type Group = { id: string; rootID: string; title: string; scope: "section" | "siblings" | "block";
     matches: { id: string; path: Row[] }[] };
@@ -183,6 +192,7 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
   const budgets = allocateBudgets(needs, input.maxChars, input.sectionChars);
   const totalAllocated = budgets.reduce((sum, n) => sum + n, 0);
   let sectionCharsCapped = false;
+  let emptyBlocksSkipped = 0;
   for (const [contextIndex, result] of readable.entries()) {
     const { group, hPath, blocks, allCenters, selected, markdown, priorities } = result;
     const budget = budgets[contextIndex];
@@ -190,6 +200,8 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
     const output: { id: string; markdown: string; offset: number; totalChars: number; revision: string;
       continuation: { id: string; mode: "block"; offset: number; revision: string } | null }[] = [];
     const emitted = new Set<string>();
+    const skippedEmpty = new Set<string>();
+    const requested = new Set(group.matches.map((match) => match.id));
     const priorityBlocks = selected.filter(({ block }) => {
       const text = markdown[block.id];
       return priorities.has(block.id) && typeof text === "string" && text.length > 0;
@@ -204,8 +216,17 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
     priorityBlocks.forEach(({ block }, idx) => priorityAlloc.set(block.id, priorityBudgets[idx]));
     for (const { block } of selected) {
       const text = markdown[block.id];
+      const hasKey = Object.hasOwn(markdown, block.id);
       if (typeof text !== "string" || !text) {
-        recordError([block.id], new SiyuanCliError("READ_CONTEXT_NOT_FOUND", "Block Markdown is unavailable"));
+        const empty = hasKey && text === "";
+        if (!requested.has(block.id) && empty) {
+          emptyBlocksSkipped += 1;
+          skippedEmpty.add(block.id);
+          continue;
+        }
+        const blockType = typeof block.type === "string" ? block.type : undefined;
+        recordError([block.id], new SiyuanCliError("READ_CONTEXT_NOT_FOUND", "Block Markdown is unavailable"),
+          { phase: "kramdown", empty, ...(blockType ? { blockType } : {}) });
         continue;
       }
       const revision = revisionOf(text);
@@ -252,7 +273,7 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
         index,
         distance: allCenters.length ? Math.min(...allCenters.map((center) => Math.abs(center - index))) : index
       }))
-      .filter(({ block }) => !emitted.has(block.id))
+      .filter(({ block }) => !emitted.has(block.id) && !skippedEmpty.has(block.id))
       .sort((a, b) => a.distance - b.distance || a.index - b.index)
       .map(({ block }) => block);
     const uncoveredIds = group.matches.filter((m) => !emitted.has(m.id)).map((m) => m.id);
@@ -288,5 +309,6 @@ export async function readContext(api: ReadContextApi, input: ReadContextInput) 
   }
   const returnedChars = contexts.reduce((sum, context) => sum + context.usedChars, 0);
   return { status: errors.length || contexts.some((c) => c.truncated) ? "partial" : "complete",
-    requestedIds: ids, returnedChars, contexts, warnings, errors };
+    requestedIds: ids, returnedChars, contexts, warnings, errors,
+    ...(emptyBlocksSkipped > 0 ? { emptyBlocksSkipped } : {}) };
 }

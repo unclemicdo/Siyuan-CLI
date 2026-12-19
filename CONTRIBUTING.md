@@ -1,6 +1,6 @@
 # Contributing
 
-User setup is in the [README](README.md). Agent task routing starts at [SKILL.md](skills/siyuan-cli/SKILL.md).
+Public install and product copy live in the [README](README.md) (keep all five languages in sync). Agents using `sy` against notes start at [SKILL.md](skills/siyuan-cli/SKILL.md). Agents working in this repository start at [AGENTS.md](AGENTS.md).
 
 ## Build and verify
 

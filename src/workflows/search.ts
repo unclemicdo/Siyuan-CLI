@@ -74,6 +74,7 @@ interface BlockResult {
   tag?: string;
   alias?: string;
   memo?: string;
+  conflictCopy?: true;
   source: "semantic" | "keyword" | "both";
 }
 
@@ -183,6 +184,30 @@ function optionalStringField(
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }
 
+/** SiYuan sync conflict suffix with a timestamp; do not scan ordinary paragraph bodies. */
+export const CONFLICT_COPY_RE = / \(Conflicted \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\)(?:\/|$)/;
+const MARK_RE = /<\/?mark>/gi;
+const IAL_TITLE_RE = /\btitle="([^"]*)"/;
+const FACET_NOTEBOOK_CAP = 10;
+
+function isDocumentType(type: string): boolean {
+  return type === "NodeDocument" || type === "d";
+}
+
+export function isConflictCopyBlock(block: Record<string, unknown>): boolean {
+  if (CONFLICT_COPY_RE.test(stringField(block, "hPath"))) {
+    return true;
+  }
+  if (!isDocumentType(stringField(block, "type"))) {
+    return false;
+  }
+  const fcontent = stringField(block, "fcontent");
+  const ialTitle = stringField(block, "ial").match(IAL_TITLE_RE)?.[1] ?? "";
+  const content = stringField(block, "content").replace(MARK_RE, "");
+  const title = fcontent || ialTitle || content;
+  return CONFLICT_COPY_RE.test(title);
+}
+
 function projectBlock(
   block: Record<string, unknown>,
   source: Source
@@ -203,8 +228,55 @@ function projectBlock(
     ...(tag !== undefined ? { tag } : {}),
     ...(alias !== undefined ? { alias } : {}),
     ...(memo !== undefined ? { memo } : {}),
+    ...(isConflictCopyBlock(block) ? { conflictCopy: true as const } : {}),
     source
   };
+}
+
+function notebookFacets(
+  candidates: Array<{ box: string; rootID: string }>,
+  returned: Array<{ box: string; rootID: string }>
+): {
+  scope: "candidate-window";
+  byNotebook: Array<{ box: string; candidateDocs: number; returnedDocs: number }>;
+  otherNotebooks?: number;
+} {
+  const countRoots = (items: Array<{ box: string; rootID: string }>) => {
+    const byBox = new Map<string, Set<string>>();
+    for (const item of items) {
+      if (!item.rootID) continue;
+      const docs = byBox.get(item.box) ?? new Set<string>();
+      docs.add(item.rootID);
+      byBox.set(item.box, docs);
+    }
+    return byBox;
+  };
+  const candidateByBox = countRoots(candidates);
+  const returnedByBox = countRoots(returned);
+  const rows = [...candidateByBox.entries()]
+    .map(([box, docs]) => ({
+      box,
+      candidateDocs: docs.size,
+      returnedDocs: returnedByBox.get(box)?.size ?? 0
+    }))
+    .sort((a, b) => b.candidateDocs - a.candidateDocs || a.box.localeCompare(b.box));
+  const byNotebook = rows.slice(0, FACET_NOTEBOOK_CAP);
+  return {
+    scope: "candidate-window",
+    byNotebook,
+    ...(rows.length > FACET_NOTEBOOK_CAP ? { otherNotebooks: rows.length - FACET_NOTEBOOK_CAP } : {})
+  };
+}
+
+function conflictCopyIds(results: MergedResult[]): string[] {
+  const ids: string[] = [];
+  for (const result of results) {
+    if (result.conflictCopy) ids.push(result.id);
+    for (const child of result.children ?? []) {
+      if (child.conflictCopy && !ids.includes(child.id)) ids.push(child.id);
+    }
+  }
+  return ids;
 }
 
 function confidenceFrom(stat: Record<string, unknown>) {
@@ -303,6 +375,7 @@ function toPlainBlock(block: FusedBlock): BlockResult {
     ...(block.tag !== undefined ? { tag: block.tag } : {}),
     ...(block.alias !== undefined ? { alias: block.alias } : {}),
     ...(block.memo !== undefined ? { memo: block.memo } : {}),
+    ...(block.conflictCopy ? { conflictCopy: true as const } : {}),
     source: block.source
   };
 }
@@ -354,6 +427,7 @@ function mergeBlocks(
       if (!existing.tag && kw.tag) existing.tag = kw.tag;
       if (!existing.alias && kw.alias) existing.alias = kw.alias;
       if (!existing.memo && kw.memo) existing.memo = kw.memo;
+      if (kw.conflictCopy) existing.conflictCopy = true;
     } else {
       byId.set(id, {
         ...projectBlock(block, "keyword"),
@@ -389,6 +463,7 @@ function groupByDocument(blocks: FusedBlock[]): FusedDoc[] {
     if (existing) {
       existing.children.push(block);
       existing.source = mergeSources(existing.source, block.source);
+      if (block.conflictCopy) existing.doc.conflictCopy = true;
       if (block.rrfScore > existing.rrfScore) {
         existing.rrfScore = block.rrfScore;
       }
@@ -550,7 +625,7 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
     if ((confidence.ignoredByLen ?? 0) > 0 || (confidence.ignoredByConfig ?? 0) > 0) {
       warnings.push({
         code: "SEMANTIC_INDEX_COVERAGE_PARTIAL",
-        message: `Semantic index excludes ${confidence.ignoredByLen ?? 0} block(s) by length and ${confidence.ignoredByConfig ?? 0} by config; indexComplete=true does not mean every block is semantically indexed.`
+        message: `Semantic index excludes ${confidence.ignoredByLen ?? 0} block(s) by length and ${confidence.ignoredByConfig ?? 0} by config; indexComplete=true does not mean every block is semantically indexed. Keyword search still covers those ignored blocks.`
       });
     }
   }
@@ -568,11 +643,20 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
   if (suggestedQuery !== null) {
     warnings.push({
       code: "MULTI_TERM_KEYWORD_ZERO",
-      message: `Default keyword search returned 0 hits for multiple terms. Retry explicitly with --keyword-method query and --query "${suggestedQuery}" for OR matching; OR hits may match only a subset of terms.`
+      message: `Default keyword search returned 0 hits for multiple terms. Only retry with --keyword-method query and --query "${suggestedQuery}" if the returned semantic hits do not cover your question; OR hits may match only a subset of terms and are not joint-condition proof.`
+    });
+  }
+  const conflictIds = conflictCopyIds(results);
+  if (conflictIds.length > 0) {
+    warnings.push({
+      code: "CONFLICT_COPIES_PRESENT",
+      message: `Returned ${conflictIds.length} SiYuan sync conflict cop${conflictIds.length === 1 ? "y" : "ies"} (Conflicted timestamp suffix). They stay in results without demotion or hiding. Example id: ${conflictIds[0]}`
     });
   }
   const more = fused.length > start + input.pageSize ||
     Object.values(engines).some((engine) => engine.ok && engine.matchedBlockCount !== null && engine.matchedBlockCount > engine.count);
+  const facetItems = (item: FusedBlock | FusedDoc): { box: string; rootID: string } =>
+    "children" in item ? { box: item.doc.box, rootID: item.doc.rootID } : { box: item.box, rootID: item.rootID };
   return {
     query: input.query,
     status: semantic.ok && keyword.ok ? "complete" : "degraded",
@@ -581,6 +665,7 @@ export async function searchWorkflow(api: SearchWorkflowApi, input: SearchWorkfl
     warnings,
     ...(suggestedQuery !== null ? { suggestedQuery } : {}),
     counts,
+    facets: notebookFacets(fused.map(facetItems), results.map((item) => ({ box: item.box, rootID: item.rootID }))),
     pagination: { page, pageSize: input.pageSize, candidateCount: fused.length,
       truncated: more, nextPage: more && results.length > 0 ? page + 1 : null,
       scope: "candidate-window", orderingStable: false,

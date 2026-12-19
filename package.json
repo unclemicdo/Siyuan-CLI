@@ -1,7 +1,7 @@
 {
   "name": "@unclemicdo/siyuan-cli",
   "version": "0.5.0",
-  "description": "Search, read, and manage SiYuan notes with AI agents or scripts",
+  "description": "Agent-first CLI for SiYuan Note: source-attributed search, evidence reading, and a bundled skill",
   "type": "module",
   "bin": {
     "sy": "dist/index.js"

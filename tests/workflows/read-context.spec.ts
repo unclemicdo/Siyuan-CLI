@@ -87,9 +87,53 @@ describe("read context", () => {
     const api = apiOver({ getBlockBreadcrumb: async (target) => target === id(99) ? [] : [root, heading, { id: target }] });
     const result = await readContext(api, { ...input, ids: [id(3), id(99)] });
     expect(result.status).toBe("partial");
-    expect(result.errors).toMatchObject([{ ids: [id(99)], code: "READ_CONTEXT_NOT_FOUND" }]);
+    expect(result.errors).toMatchObject([{ ids: [id(99)], code: "READ_CONTEXT_NOT_FOUND", details: { phase: "breadcrumb" } }]);
     expect(result.contexts[0].blocks.length).toBeGreaterThan(0);
     await expect(readContext(api, { ...input, ids: [id(99)] })).rejects.toMatchObject({ code: "READ_CONTEXT_ALL_FAILED" });
+  });
+  it("skips empty non-requested context blocks without marking the read partial", async () => {
+    const api = apiOver({
+      getChildBlocks: async () => [row(3), row(4), row(5)],
+      getBlockKramdowns: async (ids) => Object.fromEntries(ids.map((key) => [
+        key,
+        key === id(4) ? "" : text(Number(key.slice(-7)))
+      ]))
+    });
+    const result = await readContext(api, { ...input, ids: [id(3)] });
+    expect(result.status).toBe("complete");
+    expect(result.errors).toEqual([]);
+    expect(result.emptyBlocksSkipped).toBe(1);
+    expect(result.contexts[0].blocks.map((b) => b.id)).toEqual([id(2), id(3), id(5)]);
+    expect(result.contexts[0].truncated).toBe(false);
+  });
+  it("still reports missing kramdown keys and empty requested hits", async () => {
+    const missingKey = apiOver({
+      getChildBlocks: async () => [row(3), row(4)],
+      getBlockKramdowns: async (ids) => Object.fromEntries(
+        ids.filter((key) => key !== id(4)).map((key) => [key, text(Number(key.slice(-7)))])
+      )
+    });
+    const missing = await readContext(missingKey, { ...input, ids: [id(3)] });
+    expect(missing.status).toBe("partial");
+    expect(missing.errors).toMatchObject([{
+      ids: [id(4)],
+      code: "READ_CONTEXT_NOT_FOUND",
+      details: { phase: "kramdown", empty: false, blockType: "NodeParagraph" }
+    }]);
+
+    const emptyHit = apiOver({
+      getBlockKramdowns: async (ids) => Object.fromEntries(ids.map((key) => [
+        key,
+        key === id(3) ? "" : text(Number(key.slice(-7)))
+      ]))
+    });
+    const emptyRequested = await readContext(emptyHit, { ...input, ids: [id(3)] });
+    expect(emptyRequested.status).toBe("partial");
+    expect(emptyRequested.errors).toMatchObject([{
+      ids: [id(3)],
+      code: "READ_CONTEXT_NOT_FOUND",
+      details: { phase: "kramdown", empty: true }
+    }]);
   });
   it("rejects invalid inputs before any request", async () => {
     const api = apiOver();
