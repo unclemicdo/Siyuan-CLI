@@ -159,7 +159,7 @@ EOF
 - **单引擎降级仍可用：** 混合检索用 RRF 融合关键词与语义结果，任一引擎失败仍返回可用结果。由于思源语义接口不返回相似度分，纯语义命中会给出 `SEMANTIC_ONLY_RESULTS_VERIFY` 告警。
 - **全链路显式截断：** `workflow read-context` 采用 max-min 公平预算分配并返回 `omitted.nextIds`；不带 `LIMIT` 的 `sql query` 会通过 `meta.truncated: true` 暴露内核的 64 行默认上限。
 - **传输与文件加固：** 禁用重定向、32 MiB 解压响应上限、远程连接强制 HTTPS、密钥永不回显、托管文件原子写入，Skill 替换失败自动回滚。
-- **发布经真实验证：** 基于真实 **SiYuan 3.8.10** 验收；CI 在 Node 22／24／26 LTS 矩阵运行测试、`npm audit` 与公开产物守卫；使用 npm trusted publishing（含 provenance）发布。
+- **发布经真实验证：** 基于真实 **SiYuan 3.8.10 与 3.9.0** 验收；CI 在 Node 22／24／26 LTS 矩阵运行测试、`npm audit` 与公开产物守卫；使用 npm trusted publishing（含 provenance）发布。
 
 ## 配置
 

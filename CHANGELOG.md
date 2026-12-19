@@ -1,12 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 — 2026-12-19
 
-- `workflow search` adds `facets.byNotebook` (candidate-window unique docs vs returned docs, cap 10 notebooks) without changing RRF order.
-- `workflow search` labels SiYuan `(Conflicted YYYY-MM-DD HH:mm:ss)` hits with `conflictCopy: true` and `CONFLICT_COPIES_PRESENT`; copies stay in results.
+Safer search evidence for agents, without changing default ranking or hiding results.
+
+### Added
+
+- `workflow search` reports `facets.byNotebook` (candidate-window unique documents vs the returned page, cap 10 notebooks) without extra kernel requests or RRF changes.
+- Hits matching a SiYuan `(Conflicted YYYY-MM-DD HH:mm:ss)` sync suffix set `conflictCopy: true` and emit `CONFLICT_COPIES_PRESENT`; copies stay in results.
+
+### Fixed and improved
+
 - `workflow read-context` skips empty non-requested context blocks instead of emitting false `READ_CONTEXT_NOT_FOUND`, and adds `errors[].details.phase`.
-- Topic/composite skill routing prefers `--group-by doc`; `MULTI_TERM_KEYWORD_ZERO` copy no longer pushes an automatic OR retry.
-- Skill install auto-detects `~/.agents/skills` (Cursor) after Claude Code and Codex directories; READMEs document `--target-dir` for each.
+- Topic/composite skill routing prefers `--group-by doc`; `MULTI_TERM_KEYWORD_ZERO` no longer pushes an automatic OR retry.
+- Skill install auto-detects `~/.agents/skills` after Claude Code and Codex directories.
+
+### Documentation and verification
+
+- All five READMEs document Cursor/other `--target-dir ~/.agents/skills` and grouped topic search.
+- Live-checked on SiYuan 3.9.0 in addition to the 3.8.10 baseline; CI still runs Node 22 / 24 / 26 LTS.
 
 ## 0.5.0 — 2026-12-15
 

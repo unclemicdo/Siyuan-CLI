@@ -159,7 +159,7 @@ La búsqueda semántica necesita un servicio de embeddings en SiYuan; la de pala
 - **Degradación elegante:** la búsqueda híbrida fusiona resultados de palabra clave y semántica (RRF) y sigue útil si falla un motor. Como el endpoint semántico de SiYuan no devuelve puntuaciones de similitud, los resultados solo semánticos emiten `SEMANTIC_ONLY_RESULTS_VERIFY`.
 - **Truncado explícito en todo el flujo:** `workflow read-context` usa presupuestos justos max-min y devuelve `omitted.nextIds`; `sql query` sin `LIMIT` expone el tope de 64 filas del kernel mediante `meta.truncated: true`.
 - **Transporte y archivos reforzados:** redirecciones desactivadas, límite de 32 MiB en JSON descomprimido, HTTPS obligatorio en hosts remotos, claves sin eco, escrituras atómicas y reversión automática si falla la sustitución del skill.
-- **Versiones verificadas:** validado en vivo con **SiYuan 3.8.10**, CI en Node 22 / 24 / 26 LTS con `npm audit` y guardián de artefactos públicos, y publicación con npm trusted publishing y provenance.
+- **Versiones verificadas:** validado en vivo con **SiYuan 3.8.10 y 3.9.0**, CI en Node 22 / 24 / 26 LTS con `npm audit` y guardián de artefactos públicos, y publicación con npm trusted publishing y provenance.
 
 ## Configuración
 

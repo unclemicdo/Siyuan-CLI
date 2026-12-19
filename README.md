@@ -159,7 +159,7 @@ Semantic search needs an embedding service configured in SiYuan; keyword search 
 - **Degrades gracefully:** hybrid search merges keyword and semantic results (RRF) and stays usable when one engine fails. Because SiYuan's semantic endpoint returns no similarity scores, semantic-only hits emit `SEMANTIC_ONLY_RESULTS_VERIFY`.
 - **Explicit truncation everywhere:** `workflow read-context` uses max-min fair budgets and returns `omitted.nextIds`; `sql query` without `LIMIT` exposes the kernel's 64-row cap via `meta.truncated: true`.
 - **Hardened transport & files:** redirects disabled, 32 MiB decompressed JSON cap, HTTPS required for remote hosts, provider keys never echoed, atomic managed writes, and automatic rollback if replacing an installed skill fails.
-- **Verified releases:** live-verified against **SiYuan 3.8.10**, tested in CI on Node 22 / 24 / 26 LTS with `npm audit` and a public-artifact guard, and published via npm trusted publishing with provenance.
+- **Verified releases:** live-verified against **SiYuan 3.8.10 and 3.9.0**, tested in CI on Node 22 / 24 / 26 LTS with `npm audit` and a public-artifact guard, and published via npm trusted publishing with provenance.
 
 ## Configuration
 

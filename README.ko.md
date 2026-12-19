@@ -159,7 +159,7 @@ EOF
 - **부분 장애 허용:** 하이브리드 검색은 키워드와 의미 결과를 RRF로 융합하며, 한 엔진이 실패해도 결과를 반환합니다. SiYuan 의미 엔드포인트는 유사도 점수를 주지 않으므로 의미 전용 결과에 `SEMANTIC_ONLY_RESULTS_VERIFY` 경고를 표시합니다.
 - **명시적 잘림 처리:** `workflow read-context`는 max-min 공정 예산 배분과 `omitted.nextIds`를 제공하며, `LIMIT` 없는 `sql query`는 `meta.truncated: true`로 커널의 64행 한도를 드러냅니다.
 - **강화된 전송과 파일 처리:** 리디렉션 비활성화, 압축 해제 JSON 32 MiB 상한, 원격 HTTPS 필수, 키 출력 차단, 원자적 파일 쓰기, 스킬 교체 실패 시 자동 롤백.
-- **검증된 릴리스:** 실제 **SiYuan 3.8.10** 검증, Node 22 / 24 / 26 LTS CI 매트릭스(`npm audit` 및 공개 아티팩트 가드 포함), provenance 기반 npm trusted publishing.
+- **검증된 릴리스:** 실제 **SiYuan 3.8.10 및 3.9.0** 검증, Node 22 / 24 / 26 LTS CI 매트릭스(`npm audit` 및 공개 아티팩트 가드 포함), provenance 기반 npm trusted publishing.
 
 ## 설정
 

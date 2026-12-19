@@ -1,6 +1,6 @@
 {
   "name": "@unclemicdo/siyuan-cli",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Agent-first CLI for SiYuan Note: source-attributed search, evidence reading, and a bundled skill",
   "type": "module",
   "bin": {
