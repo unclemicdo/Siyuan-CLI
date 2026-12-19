@@ -66,9 +66,12 @@ sy skill install --target-dir ~/.claude/skills
 
 # Codex
 sy skill install --target-dir ~/.codex/skills
+
+# Cursor and other agents that load ~/.agents/skills
+sy skill install --target-dir ~/.agents/skills
 ```
 
-Omitting `--target-dir` auto-detects `~/.claude/skills` or `~/.codex/skills`. Installation defaults to a symlink (`--mode link`); pass `--mode copy` for a standalone copy, and add `--force` only when replacing an existing install.
+Omitting `--target-dir` auto-detects `~/.claude/skills`, `~/.codex/skills`, or `~/.agents/skills`. Installation defaults to a symlink (`--mode link`); pass `--mode copy` for a standalone copy, and add `--force` only when replacing an existing install. For a project-local skill folder, pass that directory explicitly.
 
 Copy the token from SiYuan **Settings → Authentication → API token**. Quick one-line check (no config file):
 
@@ -101,7 +104,7 @@ sy system version --json
 
 Then ask the agent:
 
-> Use $siyuan-cli to find the project planning notes, read the sources, and summarize the key decisions with source references.
+> Use siyuan-cli (`sy`) to find the project planning notes, read the sources, and summarize the key decisions with source references.
 
 Agents **using** `sy` against notes start at [SKILL.md](skills/siyuan-cli/SKILL.md). Agents **changing this repository** start at [AGENTS.md](./AGENTS.md).
 
@@ -110,7 +113,7 @@ Agents **using** `sy` against notes start at [SKILL.md](skills/siyuan-cli/SKILL.
 Topic search — the default agent path — then read original context:
 
 ```bash
-sy workflow search --query "project plan" --json
+sy workflow search --query "project plan" --group-by doc --json
 sy workflow read-context --ids BLOCK_ID --json
 ```
 
@@ -139,7 +142,7 @@ Append to an existing document with `block append`; batch several block writes w
 
 | You need | Start here |
 | --- | --- |
-| A topic or paraphrased fact | `workflow search`, then `workflow read-context` |
+| A topic or paraphrased fact | `workflow search --group-by doc`, then `workflow read-context` |
 | A long structured document | `doc outline`, then targeted `workflow read-context` |
 | A known title, path, or block's document | `search block --types document --search-hpath`, `doc resolve-path`, `path block-doc` |
 | Create or update notes | `doc create`, `block append`, `workflow doc-upsert`, `workflow block-batch` |

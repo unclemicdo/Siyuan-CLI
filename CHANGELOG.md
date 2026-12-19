@@ -6,6 +6,7 @@
 - `workflow search` labels SiYuan `(Conflicted YYYY-MM-DD HH:mm:ss)` hits with `conflictCopy: true` and `CONFLICT_COPIES_PRESENT`; copies stay in results.
 - `workflow read-context` skips empty non-requested context blocks instead of emitting false `READ_CONTEXT_NOT_FOUND`, and adds `errors[].details.phase`.
 - Topic/composite skill routing prefers `--group-by doc`; `MULTI_TERM_KEYWORD_ZERO` copy no longer pushes an automatic OR retry.
+- Skill install auto-detects `~/.agents/skills` (Cursor) after Claude Code and Codex directories; READMEs document `--target-dir` for each.
 
 ## 0.5.0 — 2026-12-15
 

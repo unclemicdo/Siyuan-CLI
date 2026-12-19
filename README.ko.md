@@ -66,9 +66,12 @@ sy skill install --target-dir ~/.claude/skills
 
 # Codex
 sy skill install --target-dir ~/.codex/skills
+
+# Cursor 및 ~/.agents/skills를 읽는 기타 에이전트
+sy skill install --target-dir ~/.agents/skills
 ```
 
-`--target-dir`을 생략하면 `~/.claude/skills` 또는 `~/.codex/skills`를 자동 감지합니다. 기본은 심볼릭 링크(`--mode link`)이며, 독립 복사본은 `--mode copy`, 기존 설치 교체 시에만 `--force`를 추가하세요.
+`--target-dir`을 생략하면 `~/.claude/skills`, `~/.codex/skills` 또는 `~/.agents/skills`를 자동 감지합니다. 기본은 심볼릭 링크(`--mode link`)이며, 독립 복사본은 `--mode copy`, 기존 설치 교체 시에만 `--force`를 추가하세요. 프로젝트 로컬 스킬 폴더는 `--target-dir`로 명시하세요.
 
 SiYuan **설정 → 인증 → API token**에서 토큰을 복사하세요. 설정 파일 없는 한 줄 확인:
 
@@ -101,7 +104,7 @@ sy system version --json
 
 이후 에이전트에 이렇게 요청하세요:
 
-> $siyuan-cli로 프로젝트 계획 관련 노트를 찾고 원문을 읽은 뒤, 출처와 함께 주요 결정을 정리해 주세요.
+> siyuan-cli(`sy`)로 프로젝트 계획 관련 노트를 찾고 원문을 읽은 뒤, 출처와 함께 주요 결정을 정리해 주세요.
 
 노트를 **다루는** 에이전트는 [SKILL.md](skills/siyuan-cli/SKILL.md)에서 시작합니다. 이 저장소를 **수정하는** 에이전트는 [AGENTS.md](./AGENTS.md)에서 시작합니다.
 
@@ -110,7 +113,7 @@ sy system version --json
 주제 검색 — 에이전트의 기본 경로 — 후 원문 문맥 읽기:
 
 ```bash
-sy workflow search --query "프로젝트 계획" --json
+sy workflow search --query "프로젝트 계획" --group-by doc --json
 sy workflow read-context --ids BLOCK_ID --json
 ```
 
@@ -139,7 +142,7 @@ EOF
 
 | 필요한 작업 | 여기서 시작 |
 | --- | --- |
-| 주제나 의역된 사실 | `workflow search`, 이어서 `workflow read-context` |
+| 주제나 의역된 사실 | `workflow search --group-by doc`, 이어서 `workflow read-context` |
 | 긴 구조화 문서 | `doc outline`, 대상 절에 `workflow read-context` |
 | 아는 제목, 경로, 블록의 소속 문서 | `search block --types document --search-hpath`, `doc resolve-path`, `path block-doc` |
 | 노트 생성·수정 | `doc create`, `block append`, `workflow doc-upsert`, `workflow block-batch` |

@@ -33,11 +33,11 @@ export function registerSkillCommands(
   skill
     .command("install")
     .description(
-      "Install the bundled siyuan-cli skill into an agent skills directory (~/.claude/skills or ~/.codex/skills)"
+      "Install the bundled siyuan-cli skill into an agent skills directory (~/.claude/skills, ~/.codex/skills, or ~/.agents/skills)"
     )
     .option(
       "--target-dir <dir>",
-      "Agent skill root, e.g. ~/.claude/skills or ~/.codex/skills"
+      "Agent skill root, e.g. ~/.claude/skills, ~/.codex/skills, or ~/.agents/skills"
     )
     .option(
       "--mode <mode>",
@@ -70,7 +70,8 @@ function resolveTargetDir(explicitTargetDir?: string): string {
 
   const candidates = [
     join(homedir(), ".claude", "skills"),
-    join(homedir(), ".codex", "skills")
+    join(homedir(), ".codex", "skills"),
+    join(homedir(), ".agents", "skills")
   ];
 
   for (const candidate of candidates) {

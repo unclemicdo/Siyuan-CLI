@@ -66,9 +66,12 @@ sy skill install --target-dir ~/.claude/skills
 
 # Codex
 sy skill install --target-dir ~/.codex/skills
+
+# Cursor 及其他读取 ~/.agents/skills 的 Agent
+sy skill install --target-dir ~/.agents/skills
 ```
 
-省略 `--target-dir` 会自动探测 `~/.claude/skills` 或 `~/.codex/skills`。默认以符号链接安装（`--mode link`）；需要独立副本时加 `--mode copy`，仅在确认替换已有安装时加 `--force`。
+省略 `--target-dir` 会自动探测 `~/.claude/skills`、`~/.codex/skills` 或 `~/.agents/skills`。默认以符号链接安装（`--mode link`）；需要独立副本时加 `--mode copy`，仅在确认替换已有安装时加 `--force`。项目内 skill 目录请显式传入 `--target-dir`。
 
 从思源 **设置 → 鉴权 → API token** 复制令牌。单行快速验证（无需配置文件）：
 
@@ -101,7 +104,7 @@ sy system version --json
 
 随后可以这样向 Agent 提问：
 
-> 请使用 $siyuan-cli 查找项目计划相关笔记，阅读原文后总结关键决定，并标注来源。
+> 请用 siyuan-cli（`sy`）查找项目计划相关笔记，阅读原文后总结关键决定，并标注来源。
 
 **使用** `sy` 操作笔记的 Agent 从 [SKILL.md](skills/siyuan-cli/SKILL.md) 进入。**改这个仓库**的 Agent 从 [AGENTS.md](./AGENTS.md) 进入。
 
@@ -110,7 +113,7 @@ sy system version --json
 主题检索（Agent 默认路径），再读原文上下文：
 
 ```bash
-sy workflow search --query "项目计划" --json
+sy workflow search --query "项目计划" --group-by doc --json
 sy workflow read-context --ids BLOCK_ID --json
 ```
 
@@ -139,7 +142,7 @@ EOF
 
 | 你要做的事 | 从这里开始 |
 | --- | --- |
-| 查一个主题或转述过的事实 | `workflow search`，然后 `workflow read-context` |
+| 查一个主题或转述过的事实 | `workflow search --group-by doc`，然后 `workflow read-context` |
 | 读一篇长的结构化文档 | `doc outline`，再对目标章节 `workflow read-context` |
 | 已知标题、路径，或由块 ID 反查所属文档 | `search block --types document --search-hpath`，`doc resolve-path`，`path block-doc` |
 | 创建或更新笔记 | `doc create`，`block append`，`workflow doc-upsert`，`workflow block-batch` |

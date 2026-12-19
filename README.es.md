@@ -66,9 +66,12 @@ sy skill install --target-dir ~/.claude/skills
 
 # Codex
 sy skill install --target-dir ~/.codex/skills
+
+# Cursor y otros agentes que cargan ~/.agents/skills
+sy skill install --target-dir ~/.agents/skills
 ```
 
-Si omites `--target-dir`, se detecta `~/.claude/skills` o `~/.codex/skills`. Por defecto crea un enlace simbólico (`--mode link`); usa `--mode copy` para una copia independiente y añade `--force` solo al sustituir una instalación existente.
+Si omites `--target-dir`, se detecta `~/.claude/skills`, `~/.codex/skills` o `~/.agents/skills`. Por defecto crea un enlace simbólico (`--mode link`); usa `--mode copy` para una copia independiente y añade `--force` solo al sustituir una instalación existente. Para una carpeta de skills del proyecto, pasa esa ruta de forma explícita.
 
 Copia el token de **Ajustes → Autenticación → API token** en SiYuan. Comprobación rápida en una línea (sin archivo):
 
@@ -101,7 +104,7 @@ sy system version --json
 
 Luego pide al agente, por ejemplo:
 
-> Usa $siyuan-cli para encontrar las notas de planificación del proyecto, leer las fuentes y resumir las decisiones clave con referencias.
+> Usa siyuan-cli (`sy`) para encontrar las notas de planificación del proyecto, leer las fuentes y resumir las decisiones clave con referencias.
 
 Los agentes que **usan** `sy` sobre notas empiezan en [SKILL.md](skills/siyuan-cli/SKILL.md). Los que **modifican este repositorio** empiezan en [AGENTS.md](./AGENTS.md).
 
@@ -110,7 +113,7 @@ Los agentes que **usan** `sy` sobre notas empiezan en [SKILL.md](skills/siyuan-c
 Búsqueda por tema — la ruta por defecto del agente — y después el contexto original:
 
 ```bash
-sy workflow search --query "plan del proyecto" --json
+sy workflow search --query "plan del proyecto" --group-by doc --json
 sy workflow read-context --ids BLOCK_ID --json
 ```
 
@@ -139,7 +142,7 @@ Añade a un documento existente con `block append`; varias escrituras de bloque 
 
 | Lo que necesitas | Empieza aquí |
 | --- | --- |
-| Un tema o un hecho parafraseado | `workflow search`, luego `workflow read-context` |
+| Un tema o un hecho parafraseado | `workflow search --group-by doc`, luego `workflow read-context` |
 | Un documento largo y estructurado | `doc outline`, luego `workflow read-context` sobre el apartado |
 | Un título, una ruta o el documento de un bloque | `search block --types document --search-hpath`, `doc resolve-path`, `path block-doc` |
 | Crear o actualizar notas | `doc create`, `block append`, `workflow doc-upsert`, `workflow block-batch` |

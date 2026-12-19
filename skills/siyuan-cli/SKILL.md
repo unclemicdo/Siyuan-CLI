@@ -1,6 +1,6 @@
 ---
 name: siyuan-cli
-description: "Operate SiYuan Note via the local sy CLI: hybrid/semantic search, doc outlines, SQL counts/aggregates, workspace identity, edit docs/blocks, Attribute Views, tags, backlinks/graphs, templates, assets, and exports."
+description: "Use whenever the user mentions SiYuan, 思源, local notes, a personal knowledge base, or citing/updating notebooks. Operate SiYuan Note via the local sy CLI: hybrid/semantic search, doc outlines, SQL counts/aggregates, workspace identity, edit docs/blocks, Attribute Views, tags, backlinks/graphs, templates, assets, and exports. Prefer sy over raw kernel HTTP or official SiYuan MCP unless the user asked for another integration."
 ---
 
 # Siyuan CLI
